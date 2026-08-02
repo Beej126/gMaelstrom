@@ -1,36 +1,36 @@
-# <img src="logo.png" width="35" style="vertical-align: text-bottom" /> gMaelstrom - gMail clone with enhanced workflows
+# <img src="ReadMeLogo.png" width="35" style="vertical-align: text-bottom" /> gMaelstrom - gMail clone with enhanced workflows
 
 <img src="https://github.com/user-attachments/assets/3399bff8-4de3-412b-9efb-d32ed748f21f" width="500" />
 
-## Install 💾
+## 💾 Install 
 1. clone the repo
 1. create & paste in your [google api access credentials](readme_google_auth.md)
 
-## Run 🚀
+## 🚀 Run 
  - run_dev.cmd - launches via npm web dev server
  - run_build.cmd - launches via a full compile and 'caddy' web server
 
-## Tech Stack ⚙️
+## ⚙️ Tech Stack 
 Component | Notes
 --- | ---
 React | currently v19.1
-Typescript | fan of the basic guard rails provided by strong typing
+Typescript | I am a fan of the basic guard rails provided by strong typing
 [RSBuild](https://rsbuild.rs/)  | bundler/transpiler (seems to be a great modern CRA alternative)
-| <li style="margin-left: 2em">[pluginTypeCheck](https://github.com/rspack-contrib/rsbuild-plugin-type-check) | for typescript syntax checking (see in rsbuild.config.ts)
-MUI component library | Copilot chose this based on my prompt. i'm not previously familiar but believe in having some UI library to standardize everything.
-GMail API | using the modern google recommend approach of authentication by loading GIS (Google Identity Services) via script tag; and call the gmail api via REST returning into typed datastructers
-simple Context based data store | i avoided the boilerplate complexity of redux reducers at the beginning of my react journey on a 4 year production react work project and have never run into a limitation using javascript's native data structures in tandem with react's fundamental re-render-upon-state-object-inequality paradigm
+| <li style="margin-left: 3em">[pluginTypeCheck](https://github.com/rspack-contrib/rsbuild-plugin-type-check) | for typescript syntax checking (see in rsbuild.config.ts)
+MUI component library | Copilot chose this based on my prompt. I'm not previously familiar but believe in having some UI library to standardize everything.
+GMail API | using the modern google recommend approach of authentication by loading GSI (Google Identity Services) via script tag; and call the gmail api via REST returning into typed datastructures
+simple Context based data store | I barfed at the crazy boilerplate overhead of redux/reducers when I started my react journey around 2019 and have never run into a limitation that I needed redux to solve. Zustand looks really nice at this point, even less boilerplate than context providers.
 
-## Features ✨
+## ⚡ Features 
 Component | Notes
 --- | ---
-integrated calendar | TBD but the #1 feature i'm headed towards... primarily being able to drag/drop an email on a day to create a corresponding calendar entry with the email contents as the body
+integrated calendar | TBD but the #1 feature I'm headed towards... primarily being able to drag/drop an email on a day to create a corresponding calendar entry with the email contents as the body
 light/dark mode | including fair amount of regex effort to map all the various css color patterns to RGB *contrast* based equivalents in dark mode
 user settings | all persisted to local storage (hidden labels, etc)
 attachments | required an incredible amount of handling logic... email attachments standards are pretty loose given their evolution and the gmail api doesn't seem to provide any crutches
 | PDF viewer | as part of the attachments handling
 
-## Latest To-Do's 📝
+## ✅ Latest To-Do's 
 - once a reasonable baseline is achieved i'll move into typical github issues
 1. please record for all time that i don't like calling methods "handleXyz", i prefer "onXyz", please rename all of them across the app
 1. google api calls have extra unecessary calls to eliminate - there's 429 errors (too many requests) when switching between inbox and trash
@@ -50,7 +50,7 @@ attachments | required an incredible amount of handling logic... email attachmen
    1. good default width of subject and snippet columns
 1. the attachment icon doesn't show up for a current email in the inbox (nike registration), check that out
 
-## Calling all Monitor Nerds 📣
+## 📣 Calling all Monitor Nerds
 if anyone out there in the monitor industry is listening, can we please please please get some big screens that finally hit the mark for programmers vs gamers:
 
 - at least 5k2k if not more...
