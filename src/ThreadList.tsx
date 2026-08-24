@@ -8,17 +8,89 @@ import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CompareArrows from '@mui/icons-material/CompareArrows';
 import SubdirectoryArrowRightIcon from '@mui/icons-material/SubdirectoryArrowRight';
 import { useDataCache } from './services/ctxDataCache';
-import { getFrom, getSubject, getDate } from './helpers/emailParser';
+import { getHeaderValue, getSubject, getDate } from './helpers/emailParser';
 import useMuiGridHelpers from './helpers/useMuiGridHelpers';
 import { GThreadHeader } from './services/gMailApi';
 import { ThreadListAutoSizeField, ThreadListColumnWidths, useSettings } from './services/ctxSettings';
+import { useUser } from './services/gAuthApi';
 
 const emailRowHeight = 26;
+const MAX_VISIBLE_PARTICIPANTS = 5;
+const READ_ROW_OPACITY = 0.7;
 const DEFAULT_THREAD_LIST_COLUMN_WIDTHS: Record<ThreadListAutoSizeField, number> = {
   from: 150,
   subject: 360,
   date: 120,
   labels: 180,
+};
+
+type ParsedMailbox = {
+  name: string;
+  address?: string;
+};
+
+const isEmailLike = (value: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+
+const splitAddressHeader = (rawHeaderValue: string): string[] => {
+  if (!rawHeaderValue.trim()) return [];
+
+  const parts = rawHeaderValue.match(/(?:[^,"<]|"[^"]*"|<[^>]*>)+/g);
+  return (parts ?? []).map(part => part.trim()).filter(Boolean);
+};
+
+const parseMailbox = (rawPart: string): ParsedMailbox => {
+  const bracketMatch = rawPart.match(/^\s*["']?(.+?)["']?\s*<([^>]+)>\s*$/);
+  if (bracketMatch) {
+    const name = bracketMatch[1].trim();
+    const address = bracketMatch[2].trim();
+    const resolvedName = isEmailLike(name) ? '' : name;
+    return {
+      name: resolvedName,
+      address,
+    };
+  }
+
+  const trimmed = rawPart.trim();
+  if (isEmailLike(trimmed)) {
+    return { name: '', address: trimmed };
+  }
+
+  return { name: trimmed };
+};
+
+const getAddressLocalPart = (address?: string): string => {
+  if (!address) return '';
+  const atIndex = address.indexOf('@');
+  return atIndex > 0 ? address.slice(0, atIndex) : address;
+};
+
+const getThreadParticipants = (thread: GThreadHeader, currentUserEmail?: string): string => {
+  const message = thread.latestMessage;
+  const rawParticipants = ['from', 'to', 'cc']
+    .flatMap(header => splitAddressHeader(getHeaderValue(message, header)));
+
+  const normalizedUserEmail = currentUserEmail?.trim().toLowerCase();
+  const uniqueParticipants: string[] = [];
+  const seen = new Set<string>();
+
+  rawParticipants.forEach(rawParticipant => {
+    const participant = parseMailbox(rawParticipant);
+    const normalizedAddress = participant.address?.trim().toLowerCase();
+    const isMe = !!normalizedUserEmail && !!normalizedAddress && normalizedAddress === normalizedUserEmail;
+    const display = isMe ? 'me' : (participant.name || getAddressLocalPart(participant.address) || '').trim();
+    if (!display) return;
+
+    const dedupeKey = isMe ? 'me' : (normalizedAddress || display.toLowerCase());
+    if (seen.has(dedupeKey)) return;
+    seen.add(dedupeKey);
+    uniqueParticipants.push(display);
+  });
+
+  if (uniqueParticipants.length > MAX_VISIBLE_PARTICIPANTS) {
+    return [...uniqueParticipants.slice(0, MAX_VISIBLE_PARTICIPANTS), '...'].join(', ');
+  }
+
+  return uniqueParticipants.join(', ');
 };
 
 type ThreadListColumnMenuAutoSizeItemProps = GridColumnMenuItemProps & {
@@ -70,6 +142,7 @@ const ThreadListColumnMenu: React.FC<ThreadListColumnMenuProps> = ({ autoSizeFie
 const ThreadList: React.FC = () => {
   const cache = useDataCache();
   const settings = useSettings();
+  const user = useUser();
   const navigate = useNavigate();
   const refGrid = useMuiGridHelpers(emailRowHeight, cache.setPageSize);
 
@@ -106,9 +179,9 @@ const ThreadList: React.FC = () => {
     {
       field: 'from',
       headerName: 'From',
-      renderHeader: () => renderHeaderLabel('From', 'from'),
+      renderHeader: () => renderHeaderLabel('Participants', 'from'),
       ...(settings.threadListAutoSizeField === 'from' ? { flex: 1, minWidth: 150 } : { width: getStoredWidth('from') }),
-      valueGetter: (_unused, row) => getFrom(row.latestMessage),
+      valueGetter: (_unused, row) => getThreadParticipants(row, user?.email),
       resizable: true,
     },
     {
@@ -128,8 +201,7 @@ const ThreadList: React.FC = () => {
                 gap: 0.5,
                 flex: 1,
                 minWidth: 0,
-                fontWeight: params.row.hasUnread ? settings.listFontWeight + 400 : settings.listFontWeight,
-                opacity: settings.listFontOpacity,
+                fontWeight: params.row.hasUnread ? 700 : 400,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
@@ -164,7 +236,6 @@ const ThreadList: React.FC = () => {
             variant="caption"
             color="text.secondary"
             sx={{
-              opacity: settings.listFontOpacity,
               display: 'block',
               whiteSpace: 'nowrap',
               overflow: 'hidden',
@@ -220,7 +291,7 @@ const ThreadList: React.FC = () => {
       },
       resizable: true,
     },
-  ], [cache, getStoredWidth, onTrashThread, renderHeaderLabel, settings.listFontOpacity, settings.listFontWeight, settings.threadListAutoSizeField]);
+  ], [cache, getStoredWidth, onTrashThread, renderHeaderLabel, settings.threadListAutoSizeField, user?.email]);
 
   const onRowClick = useCallback((params: GridRowParams<GThreadHeader>) => {
     navigate(`/thread/${params.row.id}`);
@@ -273,12 +344,17 @@ const ThreadList: React.FC = () => {
             pointerEvents: 'auto',
           },
           '& .MuiDataGrid-columnHeaderTitle': {
-            fontWeight: settings.listFontWeight,
-            opacity: settings.listFontOpacity,
+            fontWeight: 400,
+            opacity: READ_ROW_OPACITY,
           },
-          '& .MuiDataGrid-cell': { fontWeight: settings.listFontWeight },
-          '& .MuiDataGrid-cellContent': {
-            opacity: settings.listFontOpacity,
+          '& .MuiDataGrid-cell, & .MuiDataGrid-cell.Mui-selected, & .MuiDataGrid-cell.Mui-selected:hover': {
+            fontWeight: 400,
+            opacity: READ_ROW_OPACITY,
+            backgroundColor: 'transparent !important',
+          },
+          '& .MuiDataGrid-row.email-unread .MuiDataGrid-cell': {
+            fontWeight: 700,
+            opacity: 1,
           },
           '& .MuiDataGrid-cellCheckbox, & .MuiDataGrid-columnHeaderCheckbox': {
             px: 0,
@@ -295,14 +371,12 @@ const ThreadList: React.FC = () => {
           '& .MuiDataGrid-row:hover .MuiDataGrid-cellCheckbox .MuiCheckbox-root, & .MuiDataGrid-cellCheckbox:hover .MuiCheckbox-root, & .MuiDataGrid-columnHeaderCheckbox:hover .MuiCheckbox-root': {
             opacity: 1,
           },
-          '& .MuiDataGrid-row': {
+          '& .MuiDataGrid-row, & .MuiDataGrid-row:hover, & .MuiDataGrid-row.Mui-hovered, & .MuiDataGrid-row.Mui-selected, & .MuiDataGrid-row.Mui-selected:hover, & .MuiDataGrid-row[aria-selected="true"], & .MuiDataGrid-row[aria-selected="true"]:hover': {
             cursor: 'pointer',
+            backgroundColor: theme => `${theme.palette.background.default} !important`,
           },
-          '& .MuiDataGrid-row.email-read': {
-            backgroundColor: theme => theme.palette.background.default,
-          },
-          '& .MuiDataGrid-row.email-read.Mui-selected': {
-            backgroundColor: theme => theme.palette.action.selected,
+          '& .MuiDataGrid-cell:focus, & .MuiDataGrid-cell:focus-within': {
+            outline: 'none',
           },
         }}
       />

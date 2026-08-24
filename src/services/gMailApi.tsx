@@ -30,8 +30,6 @@ export const getApiAttachmentData = (messageId: string, attachmentId: string) =>
   gApiFetchJson<{ data?: string }>(`messages/${messageId}/attachments/${attachmentId}`).then(resp =>
     resp.data?.replace(/-/g, '+').replace(/_/g, '/'));
 
-const getApiLabel = (labelId: string) => gApiFetchJson<GLabel>(`labels/${labelId}`);
-
 const getApiLabels = () => gApiFetchJson<{ labels: GLabel[] }>('labels').then(resp => resp.labels ?? []);
 
 // docs: https://developers.google.com/gmail/api/reference/rest/v1/users.labels/patch
@@ -179,7 +177,6 @@ export const gApiFetchJson = async <T,>(
 export default {
   getApiAttachmentData,
 
-  getApiLabel,
   getApiLabels,
   setApiLabelVisibility,
 

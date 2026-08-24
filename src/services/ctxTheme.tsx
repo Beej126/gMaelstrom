@@ -13,21 +13,17 @@ interface FontSizeSettings {
 declare module '@mui/material/styles' {
   interface Theme {
     customProps: {
-      density: DensityMode;
       fontSize: FontSizeSettings;
       fontWeight: FontWeightSettings;
     }
   }
   interface ThemeOptions {
     customProps?: {
-      density?: DensityMode;
       fontSize?: FontSizeSettings;
       fontWeight?: FontWeightSettings;
     }
   }
 }
-
-type DensityMode = 'sparse' | 'condensed';
 
 // Interface for font size settings based on density
 interface FontSizeSettings {
@@ -59,21 +55,11 @@ export const useThemeContext = () => {
   return context;
 };
 
-
-// Define font size settings for each density mode
-const FONT_SIZES = {
-  sparse: {
-    primary: '0.875rem',    // body2 default size
-    secondary: '0.875rem',  // body2 default size
-    caption: '0.75rem',     // For smaller text elements
-    chip: '0.75rem',        // For chip labels
-  },
-  condensed: {
-    primary: '0.9rem',     // caption default size
-    secondary: '0.75rem',   // caption default size
-    caption: '0.65rem',     // For smaller text elements
-    chip: '0.65rem',        // For chip labels
-  }
+const FONT_SIZES: FontSizeSettings = {
+  primary: '0.875rem',
+  secondary: '0.875rem',
+  caption: '0.75rem',
+  chip: '0.75rem',
 };
 
 // Define default font weight settings
@@ -88,7 +74,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const settings = useSettings();
 
   const fontWeight = DEFAULT_FONT_WEIGHTS;
-  const fontSize = FONT_SIZES[settings.density];
+  const fontSize = FONT_SIZES;
 
   // keep for reference of how to set css variables globally if ever needed
   // useEffect(() => {
@@ -96,7 +82,7 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // }, [settings.darkMode]);
 
 
-  // Create theme based on current mode and density
+  // Create theme based on current mode
   const theme = createTheme({
     palette: {
       mode: settings.darkMode ? 'dark' : 'light',
@@ -153,7 +139,6 @@ export const ThemeProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     },
     // Custom properties that can be accessed via theme.customProps
     customProps: {
-      density: settings.density,
       fontSize,
       fontWeight,
     },

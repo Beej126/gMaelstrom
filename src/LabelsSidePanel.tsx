@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { DragDropContext, Droppable, Draggable, DropResult } from '@hello-pangea/dnd';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
@@ -8,11 +8,14 @@ import {
   ListItemText,
   Box,
   Checkbox,
+  Skeleton,
 } from '@mui/material';
 import { useDataCache } from './services/ctxDataCache';
 import { useResizableWidth } from './helpers/useResizableWidth';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import CheckIcon from '@mui/icons-material/Check';
+
+const LABEL_LIST_OPACITY = 0.7;
 
 const LabelsSidePanel: React.FC = () => {
 
@@ -23,13 +26,6 @@ const LabelsSidePanel: React.FC = () => {
   const { containerRef, width, handleProps } = useResizableWidth('labelsSidePanelWidth', 240, 100, 300);
 
   const getUnreadCount = (labelId: string) => cache.labels.byId(labelId)?.unreadThreadCount ?? 0;
-
-  // Prefer Inbox on first load, otherwise fall back to the first visible label.
-  const { selectedLabelId, setSelectedLabelId, labels } = cache; // destructure these specific values to silence lint wanting the entire cache object added to the dependency array
-  useEffect(() => {
-    if (selectedLabelId || !labels.sortedFiltered.length) return;
-    setSelectedLabelId('INBOX'); //we've ensured INBOX can never be hidden
-  }, [selectedLabelId, labels.sortedFiltered.length, setSelectedLabelId]);
 
   const handleLabelClick = (labelId: string) => {
     if (labelId !== cache.selectedLabelId) {
@@ -89,6 +85,14 @@ const LabelsSidePanel: React.FC = () => {
                 overflowX: 'hidden'
               }}
             >
+              {cache.labelsLoading && !cache.labels.sortedFiltered.length && (
+                Array.from({ length: 8 }).map((_, index) => (
+                  <Box key={index} sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 0, py: 0.6 }}>
+                    <Skeleton variant="circular" width={16} height={16} />
+                    <Skeleton variant="text" width={`${70 - index * 4}%`} height={16} sx={{ fontSize: 13.7 }} />
+                  </Box>
+                ))
+              )}
               {cache.labels?.sortedFiltered.map((label, index) => (
                 <Draggable key={label.id} draggableId={String(label.id)} index={index} isDragDisabled={!cache.settingsEditMode}>
                   {(providedDraggable, snapshot) => (
@@ -100,7 +104,13 @@ const LabelsSidePanel: React.FC = () => {
                         dense
                         selected={cache.selectedLabelId === label.id}
                         onClick={() => handleLabelClick(label.id)}
-                        sx={{ px: 0 }}
+                        sx={{
+                          px: 0,
+                          opacity: LABEL_LIST_OPACITY,
+                          '&.Mui-selected, &.Mui-selected:hover': {
+                            opacity: 1,
+                          },
+                        }}
                       >
                         <ListItemIcon sx={{ mt: "-3px", minWidth: 24, display: 'flex', justifyContent: 'center' }}>
                           <Box sx={{ display: 'flex', alignItems: 'center' }}>
@@ -126,7 +136,7 @@ const LabelsSidePanel: React.FC = () => {
                           slotProps={{
                             primary: {
                               noWrap: true,
-                              fontWeight: 300,
+                              fontWeight: 400,
                               fontSize: 13.7,
                               lineHeight: 1.1,
                               my: -0.4 // 'my' sets the vertical gap between labels

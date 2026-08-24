@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import gMailApi, { GLabel, GMessage, GThread, GThreadHeader, GThreadWithMessages } from './gMailApi';
-import { gmailApiThreadBatchFetch } from './gMailApiThreadBatchFetch';
+import { gmailApiThreadBatchFetch, gmailApiLabelBatchFetch } from './gMailApiBatchFetch';
 import { SettingName } from './ctxSettings';
 import { getFromLocalStorage, saveToLocalStorage } from '../helpers/browserStorage';
 import InboxIcon from '@mui/icons-material/Inbox';
@@ -18,6 +18,7 @@ import { arrayToRecord } from '../helpers/typeHelpers';
 
 export type IDataCache = {
   loading: boolean;
+  labelsLoading: boolean;
   refreshCurrentView: () => Promise<void>;
 
   messageAttachments: Map<string, Attachment[]>;
@@ -106,6 +107,7 @@ const removeIdFromSelection = (selection: GridRowSelectionModel, id: string): Gr
 
 export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [loading, setLoading] = useState<boolean>(false);
+  const [labelsLoading, setLabelsLoading] = useState<boolean>(true);
   const [settingsEditMode, setSettingsEditMode] = useState(false);
 
   const [messageAttachments, setEmailAttachments] = useState<Map<string, Attachment[]>>(new Map());
@@ -156,7 +158,8 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
     !settingsEditMode
   );
 
-  const [selectedLabelId, setSelectedLabelIdState] = useState<string>();
+  // Default straight to INBOX (never hidden) so the thread list can load without waiting on the labels fetch.
+  const [selectedLabelId, setSelectedLabelIdState] = useState<string>('INBOX');
 
   useEffect(() => {
     threadRefsCacheRef.current = threadRefsCache;
@@ -175,21 +178,22 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
     let cancelled = false;
 
     const loadLabels = async () => {
-      const gmailLabels = await gMailApi.getApiLabels();
-      const detailedLabels = [];
-
-      for (const label of gmailLabels) {
-        detailedLabels.push(await gMailApi.getApiLabel(label.id));
+      setLabelsLoading(true);
+      try {
+        const gmailLabels = await gMailApi.getApiLabels();
         if (cancelled) return;
+
+        const detailedLabels = await gmailApiLabelBatchFetch(gmailLabels.map(label => label.id));
+        if (cancelled) return;
+
+        labelCollection.setEntries(buildExtendedLabels(
+          detailedLabels,
+          getFromLocalStorage<Record<string, boolean>>(SettingName.SYSTEM_LABEL_VISIBILITY) ?? {},
+          getFromLocalStorage<Record<string, number>>(SettingName.LABEL_ORDER) ?? {}
+        ));
+      } finally {
+        if (!cancelled) setLabelsLoading(false);
       }
-
-      if (cancelled) return;
-
-      labelCollection.setEntries(buildExtendedLabels(
-        detailedLabels,
-        getFromLocalStorage<Record<string, boolean>>(SettingName.SYSTEM_LABEL_VISIBILITY) ?? {},
-        getFromLocalStorage<Record<string, number>>(SettingName.LABEL_ORDER) ?? {}
-      ));
     };
 
     void loadLabels();
@@ -535,6 +539,7 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
 
   const value: IDataCache = {
     loading,
+    labelsLoading,
     refreshCurrentView,
 
     messageAttachments,

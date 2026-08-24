@@ -1,27 +1,25 @@
 import { getAuthedUser } from './gAuthApi';
-import type { GThreadWithMessages } from './gMailApi';
+import type { GLabel, GThreadWithMessages } from './gMailApi';
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
 const THREAD_METADATA_FIELDS = encodeURIComponent('id,snippet,messages(id,threadId,snippet,labelIds,payload(headers,parts(filename,mimeType,headers,parts(filename,mimeType,headers,parts(filename,mimeType,headers,parts(filename,mimeType,headers))))))');
 
-export const gmailApiThreadBatchFetch = async (
-  threadIds: string[]
-): Promise<GThreadWithMessages[]> => {
+// Shared multipart-batch runner: collapses N sequential GET round-trips into ceil(N/batchSize) HTTP requests.
+// docs: https://developers.google.com/workspace/gmail/api/guides/batch
+const gmailApiBatchFetch = async <T>(paths: string[], batchSize = 10, delayMs = 300): Promise<T[]> => {
   const token = (await getAuthedUser())?.accessToken;
   const url = 'https://gmail.googleapis.com/batch';
-  const batchSize = 10;
-  const delayMs = 300;
-  const results: GThreadWithMessages[] = [];
+  const results: T[] = [];
 
-  for (let index = 0; index < threadIds.length; index += batchSize) {
-    const chunk = threadIds.slice(index, index + batchSize);
+  for (let index = 0; index < paths.length; index += batchSize) {
+    const chunk = paths.slice(index, index + batchSize);
     const boundary = 'batch_boundary_' + Math.random().toString(36).slice(2);
-    const body = chunk.map(threadId => [
+    const body = chunk.map(path => [
       `--${boundary}`,
       'Content-Type: application/http',
       '',
-      `GET /gmail/v1/users/me/threads/${threadId}?format=full&fields=${THREAD_METADATA_FIELDS}`,
+      `GET ${path}`,
       '',
     ].join('\r\n')).join('') + `\r\n--${boundary}--`;
 
@@ -41,7 +39,7 @@ export const gmailApiThreadBatchFetch = async (
     for (const part of parts) {
       const statusMatch = part.match(/HTTP\/1\.1 (\d{3})/);
       if (statusMatch && statusMatch[1] === '429') {
-        throw new Error('Gmail API rate limit (429) encountered while fetching thread metadata.');
+        throw new Error('Gmail API rate limit (429) encountered during batch fetch.');
       }
 
       let cursor = 0;
@@ -64,18 +62,26 @@ export const gmailApiThreadBatchFetch = async (
 
         const jsonText = part.substring(firstBrace, end + 1);
         try {
-          results.push(JSON.parse(jsonText) as GThreadWithMessages);
+          results.push(JSON.parse(jsonText) as T);
         } catch (error) {
-          console.warn('[gMaelstrom] Failed to parse JSON from thread batch part:', error, jsonText);
+          console.warn('[gMaelstrom] Failed to parse JSON from batch part:', error, jsonText);
         }
         cursor = end + 1;
       }
     }
 
-    if (index + batchSize < threadIds.length) {
+    if (index + batchSize < paths.length) {
       await sleep(delayMs);
     }
   }
 
   return results;
 };
+
+export const gmailApiThreadBatchFetch = (threadIds: string[]): Promise<GThreadWithMessages[]> =>
+  gmailApiBatchFetch<GThreadWithMessages>(
+    threadIds.map(threadId => `/gmail/v1/users/me/threads/${threadId}?format=full&fields=${THREAD_METADATA_FIELDS}`)
+  );
+
+export const gmailApiLabelBatchFetch = (labelIds: string[]): Promise<GLabel[]> =>
+  gmailApiBatchFetch<GLabel>(labelIds.map(labelId => `/gmail/v1/users/me/labels/${labelId}`));
