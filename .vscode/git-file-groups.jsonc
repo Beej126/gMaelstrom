@@ -3,18 +3,16 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "pnpm-workspace.yaml": "uncategorized",
-    "run_dev.ps1": "uncategorized",
+    "src/header.tsx": "uncategorized",
+    "src/threaddetail.tsx": "uncategorized",
+    "src/services/gauthapi.ts": "uncategorized",
+    "src/threadlist.tsx": "uncategorized",
+    "src/services/ctxsettings.tsx": "uncategorized",
+    "src/headermenu_settings.tsx": "uncategorized",
     "src/services/ctxdatacache.tsx": "uncategorized",
     "src/labelssidepanel.tsx": "uncategorized",
-    "src/services/gmailapi.tsx": "uncategorized",
-    "src/services/gmailapithreadbatchfetch.ts": "uncategorized",
-    "src/services/gmailapibatchfetch.ts": "uncategorized",
-    "src/appglobal.scss": "uncategorized",
-    "src/headermenu_settings.tsx": "uncategorized",
-    "src/services/ctxsettings.tsx": "uncategorized",
-    "src/threadlist.tsx": "uncategorized",
-    "src/services/ctxtheme.tsx": "uncategorized"
+    "src/helpers/emailparser.ts": "uncategorized",
+    "src/services/gmailapi.tsx": "uncategorized"
   },
   "auto_sync": true
 }

@@ -11,6 +11,12 @@ interface SettingsContextType {
   darkMode: boolean;
   toggleDarkMode: () => void;
 
+  inboxPollingIntervalSeconds: number;
+  setInboxPollingIntervalSeconds: (seconds: number) => void;
+
+  threadMessagesNewestFirst: boolean;
+  setThreadMessagesNewestFirst: (newestFirst: boolean) => void;
+
   threadListAutoSizeField: ThreadListAutoSizeField;
   setThreadListAutoSizeField: (field: ThreadListAutoSizeField) => void;
 
@@ -26,7 +32,7 @@ export const useSettings = () => {
   return context;
 };
 
-export const SettingName = makeStringEnum([...['DARK_MODE', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS'] as const]);
+export const SettingName = makeStringEnum([...['DARK_MODE', 'INBOX_POLLING_INTERVAL_SECONDS', 'THREAD_MESSAGES_NEWEST_FIRST', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS'] as const]);
 export type SettingNameType = EnumValue<typeof SettingName>;
 
 
@@ -36,6 +42,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [darkMode, setDarkMode] = useLocalStorageState<boolean, SettingNameType>(SettingName.DARK_MODE, prefersDarkMode);
   const toggleDarkMode = () => setDarkMode(!darkMode);
 
+  const [inboxPollingIntervalSeconds, setInboxPollingIntervalSeconds] = useLocalStorageState<number, SettingNameType>(SettingName.INBOX_POLLING_INTERVAL_SECONDS, 10);
+  const [threadMessagesNewestFirst, setThreadMessagesNewestFirst] = useLocalStorageState<boolean, SettingNameType>(SettingName.THREAD_MESSAGES_NEWEST_FIRST, false);
   const [threadListAutoSizeField, setThreadListAutoSizeField] = useLocalStorageState<ThreadListAutoSizeField, SettingNameType>(SettingName.THREAD_LIST_AUTO_SIZE_FIELD, 'subject');
   const [threadListColumnWidths, setThreadListColumnWidths] = useLocalStorageState<ThreadListColumnWidths, SettingNameType>(SettingName.THREAD_LIST_COLUMN_WIDTHS, {});
 
@@ -43,6 +51,12 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     <SettingsContext.Provider value={{
       darkMode,
       toggleDarkMode,
+
+      inboxPollingIntervalSeconds,
+      setInboxPollingIntervalSeconds,
+
+      threadMessagesNewestFirst,
+      setThreadMessagesNewestFirst,
 
       threadListAutoSizeField,
       setThreadListAutoSizeField,

@@ -182,6 +182,11 @@ const ThreadList: React.FC = () => {
       renderHeader: () => renderHeaderLabel('Participants', 'from'),
       ...(settings.threadListAutoSizeField === 'from' ? { flex: 1, minWidth: 150 } : { width: getStoredWidth('from') }),
       valueGetter: (_unused, row) => getThreadParticipants(row, user?.email),
+      renderCell: params => (
+        <Box sx={{ opacity: params.row.hasUnread ? 1 : READ_ROW_OPACITY, fontWeight: params.row.hasUnread ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {getThreadParticipants(params.row, user?.email)}
+        </Box>
+      ),
       resizable: true,
     },
     {
@@ -193,6 +198,12 @@ const ThreadList: React.FC = () => {
       renderCell: (params: GridRenderCellParams<GThreadHeader>) => (
         <Box sx={{ width: '100%', overflow: 'hidden' }}>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, minWidth: 0 }}>
+            {params.row.attachmentCount > 0 ? (
+              <Box sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.15, flexShrink: 0, opacity: 1 }} title={`${params.row.attachmentCount} attachment${params.row.attachmentCount === 1 ? '' : 's'}`}>
+                {params.row.attachmentCount > 1 ? <Box component="span" sx={{ fontSize: '0.85em', fontWeight: 700 }}>{params.row.attachmentCount}</Box> : null}
+                <AttachFileIcon fontSize="inherit" titleAccess="Attachment" sx={{ fontSize: '1.05em' }} />
+              </Box>
+            ) : null}
             <Typography
               variant="body2"
               sx={{
@@ -201,15 +212,13 @@ const ThreadList: React.FC = () => {
                 gap: 0.5,
                 flex: 1,
                 minWidth: 0,
+                opacity: params.row.hasUnread ? 1 : READ_ROW_OPACITY,
                 fontWeight: params.row.hasUnread ? 700 : 400,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
               }}
             >
-              {params.row.hasAttachments ? (
-                <AttachFileIcon fontSize="inherit" titleAccess="Attachment" sx={{ flexShrink: 0, fontSize: '1.05em' }} />
-              ) : null}
               <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {getSubject(params.row.latestMessage) || '(No subject)'}
               </Box>
@@ -255,6 +264,14 @@ const ThreadList: React.FC = () => {
       valueGetter: (_unused, row) => {
         const date = getDate(row.latestMessage);
         return date ? formatDistanceToNow(date).replace(/^about\s+/, '~') : '';
+      },
+      renderCell: params => {
+        const date = getDate(params.row.latestMessage);
+        return (
+          <Box sx={{ opacity: params.row.hasUnread ? 1 : READ_ROW_OPACITY, fontWeight: params.row.hasUnread ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {date ? formatDistanceToNow(date).replace(/^about\s+/, '~') : ''}
+          </Box>
+        );
       },
       resizable: true,
     },
@@ -349,13 +366,13 @@ const ThreadList: React.FC = () => {
           },
           '& .MuiDataGrid-cell, & .MuiDataGrid-cell.Mui-selected, & .MuiDataGrid-cell.Mui-selected:hover': {
             fontWeight: 400,
-            opacity: READ_ROW_OPACITY,
             backgroundColor: 'transparent !important',
           },
           '& .MuiDataGrid-row.email-unread .MuiDataGrid-cell': {
             fontWeight: 700,
-            opacity: 1,
           },
+          '& .MuiDataGrid-cellContent': { opacity: READ_ROW_OPACITY },
+          '& .MuiDataGrid-row.email-unread .MuiDataGrid-cellContent': { opacity: 1 },
           '& .MuiDataGrid-cellCheckbox, & .MuiDataGrid-columnHeaderCheckbox': {
             px: 0,
             width: 26,
@@ -369,6 +386,9 @@ const ThreadList: React.FC = () => {
             transition: 'opacity 140ms ease-in-out',
           },
           '& .MuiDataGrid-row:hover .MuiDataGrid-cellCheckbox .MuiCheckbox-root, & .MuiDataGrid-cellCheckbox:hover .MuiCheckbox-root, & .MuiDataGrid-columnHeaderCheckbox:hover .MuiCheckbox-root': {
+            opacity: 1,
+          },
+          '& .MuiDataGrid-cellCheckbox .MuiCheckbox-root.Mui-checked': {
             opacity: 1,
           },
           '& .MuiDataGrid-row, & .MuiDataGrid-row:hover, & .MuiDataGrid-row.Mui-hovered, & .MuiDataGrid-row.Mui-selected, & .MuiDataGrid-row.Mui-selected:hover, & .MuiDataGrid-row[aria-selected="true"], & .MuiDataGrid-row[aria-selected="true"]:hover': {

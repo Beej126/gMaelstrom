@@ -729,6 +729,19 @@ const guessMimeType = (base64Data: string): string => {
   return 'application/octet-stream';
 };
 
+const isEmbeddedImagePart = (part: gmail_v1.Schema$MessagePart): boolean => {
+  if (!part.mimeType?.startsWith('image/')) return false;
+
+  const headers = part.headers || [];
+  const contentDisposition = headers.find(header => header.name?.toLowerCase() === 'content-disposition')?.value?.toLowerCase() ?? '';
+  const hasContentId = headers.some(header => {
+    const name = header.name?.toLowerCase();
+    return name === 'content-id' || name === 'x-attachment-id';
+  });
+
+  return contentDisposition.includes('inline') || hasContentId;
+};
+
 // Helper to check if an email has attachments
 export const hasAttachments = (message: GMessage): boolean => {
   // Check if there's a label that indicates attachments
@@ -743,14 +756,7 @@ export const hasAttachments = (message: GMessage): boolean => {
     for (const part of parts) {
       // Check if this part is an attachment (has filename and not inline)
       if (part.filename && part.filename.length > 0) {
-        // Exclude inline images which are often not considered "attachments" by users
-        const contentDispositionHeader = (part.headers || []).find((h: gmail_v1.Schema$MessagePartHeader) =>
-          h.name && h.name.toLowerCase() === 'content-disposition'
-        );
-        const isInline = contentDispositionHeader && typeof contentDispositionHeader.value === 'string' &&
-          contentDispositionHeader.value.toLowerCase().includes('inline');
-        // If it's not an inline image or if the filename looks like an attachment
-        if (!isInline || !(typeof part.mimeType === 'string' && part.mimeType.startsWith('image/'))) {
+        if (!isEmbeddedImagePart(part)) {
           return true;
         }
       }
@@ -787,16 +793,7 @@ export const extractAttachments = (emailPayload: gmail_v1.Schema$MessagePart): A
     
     // Check if this part has a filename (typical for attachments)
     if (part.filename && part.filename.length > 0) {
-      // Get the content disposition to check if it's an attachment vs inline image
-      const contentDisposition = (part.headers || []).find((h: gmail_v1.Schema$MessagePartHeader) => 
-        h.name && h.name.toLowerCase() === 'content-disposition'
-      );
-
-      const isInline = contentDisposition && typeof contentDisposition.value === 'string' &&
-        contentDisposition.value.toLowerCase().includes('inline') &&
-        typeof part.mimeType === 'string' && part.mimeType.startsWith('image/');
-      // If it's not inline or it has a distinct filename, consider it an attachment
-      if (!isInline || part.filename.length > 3) {
+      if (!isEmbeddedImagePart(part)) {
         const attachment: Attachment = {
           id: partId || part.partId || `attachment-${attachments.length + 1}`,
           filename: part.filename,

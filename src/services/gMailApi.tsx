@@ -50,6 +50,7 @@ export type GThreadHeader = {
   messageCount: number;
   hasUnread: boolean;
   hasAttachments: boolean;
+  attachmentCount: number;
 };
 
 // https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/list

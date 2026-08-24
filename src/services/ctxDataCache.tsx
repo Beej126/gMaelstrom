@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import gMailApi, { GLabel, GMessage, GThread, GThreadHeader, GThreadWithMessages } from './gMailApi';
 import { gmailApiThreadBatchFetch, gmailApiLabelBatchFetch } from './gMailApiBatchFetch';
-import { SettingName } from './ctxSettings';
+import { SettingName, useSettings } from './ctxSettings';
 import { getFromLocalStorage, saveToLocalStorage } from '../helpers/browserStorage';
 import InboxIcon from '@mui/icons-material/Inbox';
 import SendIcon from '@mui/icons-material/Send';
@@ -91,6 +91,7 @@ const buildThreadHeader = (thread: GThreadWithMessages): GThreadHeader | null =>
     messageCount: messages.length,
     hasUnread: messages.some(message => (message.labelIds ?? []).includes('UNREAD')),
     hasAttachments: messages.some(message => hasAttachments(message)),
+    attachmentCount: messages.reduce((count, message) => count + (message.payload ? extractAttachments(message.payload).length : 0), 0),
   };
 };
 
@@ -106,6 +107,7 @@ const removeIdFromSelection = (selection: GridRowSelectionModel, id: string): Gr
 };
 
 export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { inboxPollingIntervalSeconds } = useSettings();
   const [loading, setLoading] = useState<boolean>(false);
   const [labelsLoading, setLabelsLoading] = useState<boolean>(true);
   const [settingsEditMode, setSettingsEditMode] = useState(false);
@@ -301,11 +303,13 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
     if (!existingThreadHeader) return;
 
     const nextHasAttachments = threadMessages.some(message => hasAttachments(message));
-    if (existingThreadHeader.hasAttachments === nextHasAttachments) return;
+    const nextAttachmentCount = threadMessages.reduce((count, message) => count + (message.payload ? extractAttachments(message.payload).length : 0), 0);
+    if (existingThreadHeader.hasAttachments === nextHasAttachments && existingThreadHeader.attachmentCount === nextAttachmentCount) return;
 
     threadHeaderDetailsCache.current[threadId] = {
       ...existingThreadHeader,
       hasAttachments: nextHasAttachments,
+      attachmentCount: nextAttachmentCount,
     };
     setThreadHeaderCacheVersion(version => version + 1);
   }, []);
@@ -342,7 +346,7 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
     }
   }, []);
 
-  const fetchThreads = useCallback(async (page: number, nextPageSize: number, force = false): Promise<void> => {
+  const fetchThreads = useCallback(async (page: number, nextPageSize: number, force = false, quiet = false): Promise<void> => {
     if (nextPageSize === -1 || !selectedLabelId) return;
 
     const requestScope = createPagedRequestScope();
@@ -355,11 +359,11 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
     const cacheHit = !force && cacheSlice.length === nextPageSize && cacheSlice.every(Boolean) && end <= totalThreadsRef.current;
 
     if (cacheHit) {
-      setLoading(false);
+      if (!quiet) setLoading(false);
       return;
     }
 
-    setLoading(true);
+    if (!quiet) setLoading(true);
     inflightFetchKeys.current.add(requestKey);
     try {
       let tokens = [...threadPageTokensRef.current];
@@ -374,25 +378,36 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
         setThreadPageTokens(tokens);
       });
 
+      let threadPageChanged = true;
       const result = await gMailApi.getApiThreadsByLabelId(selectedLabelId, nextPageSize, tokens[page] ?? null);
       requestScope.commit(() => {
+        const nextThreads = result.threads ?? [];
+        const currentThreads = threadRefsCacheRef.current.slice(start, end);
+        threadPageChanged = currentThreads.length !== nextThreads.length || nextThreads.some((thread, index) => {
+          const currentThread = currentThreads[index];
+          return currentThread?.id !== thread.id || currentThread?.snippet !== thread.snippet;
+        });
+        if (quiet && !threadPageChanged) return;
+
         const nextTotalThreads = typeof result.resultSizeEstimate === 'number' ? result.resultSizeEstimate : 0;
         totalThreadsRef.current = nextTotalThreads;
         setTotalThreads(nextTotalThreads);
         setThreadRefsCache(prev => {
           const nextCache = [...prev];
-          for (let index = 0; index < (result.threads ?? []).length; index++) {
-            nextCache[start + index] = result.threads[index];
+          for (let index = 0; index < nextThreads.length; index++) {
+            nextCache[start + index] = nextThreads[index];
           }
           threadRefsCacheRef.current = nextCache;
           return nextCache;
         });
       });
 
+      if (quiet && !threadPageChanged) return;
       requestScope.ensureCurrent();
       await enrichThreadHeaders(result.threads ?? []);
     } catch (error) {
       if (error === stalePagedRequest) return;
+      if (quiet) return;
       requestScope.commit(() => {
         threadRefsCacheRef.current = [];
         totalThreadsRef.current = 0;
@@ -536,6 +551,26 @@ export const DataCacheProviderComponent: React.FC<{ children: React.ReactNode }>
     setThreadHeaderCacheVersion(version => version + 1);
     await fetchThreads(currentPage, pageSize, true);
   }, [currentPage, fetchThreads, pageSize]);
+
+  const inboxPollingInFlight = useRef(false);
+
+  useEffect(() => {
+    if (selectedLabelId !== 'INBOX' || pageSize === -1 || inboxPollingIntervalSeconds <= 0) return;
+
+    const pollInbox = async () => {
+      if (inboxPollingInFlight.current) return;
+
+      inboxPollingInFlight.current = true;
+      try {
+        await fetchThreads(currentPage, pageSize, true, true);
+      } finally {
+        inboxPollingInFlight.current = false;
+      }
+    };
+
+    const pollingInterval = window.setInterval(pollInbox, inboxPollingIntervalSeconds * 1000);
+    return () => window.clearInterval(pollingInterval);
+  }, [currentPage, fetchThreads, inboxPollingIntervalSeconds, pageSize, selectedLabelId]);
 
   const value: IDataCache = {
     loading,

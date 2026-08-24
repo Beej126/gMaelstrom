@@ -15,9 +15,8 @@ import {
 import type { Theme } from '@mui/material/styles';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
-import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
-import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
-import MarkEmailUnreadIcon from '@mui/icons-material/MarkEmailUnread';
+import ArrowDownwardIcon from '@mui/icons-material/ArrowDownward';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import PictureAsPdfIcon from '@mui/icons-material/PictureAsPdf';
 import ReplyIcon from '@mui/icons-material/Reply';
 import ForwardIcon from '@mui/icons-material/Forward';
@@ -45,6 +44,7 @@ import {
   decodeBase64ToArrayBuffer,
 } from './helpers/emailParser';
 import { getApiAttachmentData, GMessage, markApiThreadAsRead } from './services/gMailApi';
+import { useSettings } from './services/ctxSettings';
 
 interface EmailContentProps {
   email: GMessage;
@@ -361,7 +361,8 @@ const AttachmentChipRow: React.FC<AttachmentChipRowProps> = ({
 
 const ThreadDetail: React.FC = () => {
   const { threadId } = useParams<{ threadId: string }>();
-  const { getCachedThreadMessages, inlineAttachments, messageAttachments, trashThreadById, setCachedThreadReadState } = useDataCache();
+  const { getCachedThreadMessages, inlineAttachments, messageAttachments, setCachedThreadReadState } = useDataCache();
+  const settings = useSettings();
   const navigate = useNavigate();
   const theme = useTheme();
   const isDarkMode = theme.palette.mode === 'dark';
@@ -401,12 +402,13 @@ const ThreadDetail: React.FC = () => {
 
     return (messageAttachments.get(message.id) ?? []).map((attachment, index) => ({
       ...attachment,
-      messageId: message.id,
+      messageId: message.id!,
       key: `${message.id}:${attachment.id}:${index}`,
     }));
   }), [messageAttachments, orderedMessages]);
 
   const latestMessage = orderedMessages.length ? orderedMessages[orderedMessages.length - 1] : null;
+  const messagesForDisplay = settings.threadMessagesNewestFirst ? [...orderedMessages].reverse() : orderedMessages;
   const isThreadRead = orderedMessages.every(message => isRead(message));
 
   const applyThreadReadState = useCallback((asRead: boolean) => {
@@ -536,21 +538,6 @@ const ThreadDetail: React.FC = () => {
     setOpenViewers(previous => bringViewerToFront(previous, viewerId));
   }, []);
 
-  const handleToggleRead = async () => {
-    if (!threadId || !orderedMessages.length) return;
-
-    const markAsRead = !isThreadRead;
-    await markApiThreadAsRead(threadId, markAsRead);
-    applyThreadReadState(markAsRead);
-  };
-
-  const handleTrashThread = useCallback(async () => {
-    if (!threadId) return;
-
-    await trashThreadById(threadId);
-    navigate('/', { replace: true });
-  }, [navigate, threadId, trashThreadById]);
-
   if (error) {
     return (
       <Box p={3} display="flex" flexDirection="column" alignItems="center">
@@ -576,37 +563,15 @@ const ThreadDetail: React.FC = () => {
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <Paper
-        elevation={0}
-        sx={{
-          p: 1,
-          display: 'flex',
-          alignItems: 'center',
-          backgroundColor: theme.palette.background.paper,
-          borderBottom: `1px solid ${theme.palette.divider}`,
-        }}
-      >
-        <IconButton onClick={() => navigate('/', { replace: true })} title="Back to threads">
-          <ArrowBackIcon />
-        </IconButton>
-
-
-        <IconButton onClick={handleToggleRead} title={isThreadRead ? 'Mark thread as unread' : 'Mark thread as read'}>
-          {isThreadRead ? <MarkEmailReadIcon /> : <MarkEmailUnreadIcon />}
-        </IconButton>
-
-        <IconButton onClick={() => void handleTrashThread()} title="Move thread to trash">
-          <DeleteOutlineIcon />
-        </IconButton>
-      </Paper>
-
-      <div className="email-list-container">
+      <div className="email-list-container" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
         <Box
           sx={{
             flexGrow: 1,
+            height: '100%',
+            minHeight: 0,
             overflowY: 'auto',
-            maxHeight: 'calc(100vh - 120px)',
-            p: 2,
+            maxHeight: '100%',
+            p: 0,
             bgcolor: theme.palette.mode === 'dark' ? theme.palette.background.default : '#f5f5f5',
           }}
         >
@@ -622,9 +587,20 @@ const ThreadDetail: React.FC = () => {
               <Typography variant="h5" fontWeight="600">
                 {getSubject(latestMessage) || '(No subject)'}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                {orderedMessages.length} message{orderedMessages.length === 1 ? '' : 's'} in this thread
-              </Typography>
+              <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                <Typography variant="body2" color="text.secondary">
+                  {orderedMessages.length} messages in this thread
+                </Typography>
+                <IconButton
+                  size="small"
+                  onClick={() => settings.setThreadMessagesNewestFirst(!settings.threadMessagesNewestFirst)}
+                  title={settings.threadMessagesNewestFirst ? 'Show oldest messages first' : 'Show newest messages first'}
+                  aria-label={settings.threadMessagesNewestFirst ? 'Show oldest messages first' : 'Show newest messages first'}
+                  sx={{ border: theme => `1px solid ${theme.palette.divider}`, borderRadius: 1, p: 0.25 }}
+                >
+                  {settings.threadMessagesNewestFirst ? <ArrowUpwardIcon fontSize="small" /> : <ArrowDownwardIcon fontSize="small" />}
+                </IconButton>
+              </Box>
 
               {!!threadAttachments.length && (
                 <Box sx={{ mt: 2.25 }}>
@@ -641,7 +617,7 @@ const ThreadDetail: React.FC = () => {
             </Paper>
           )}
 
-          {orderedMessages.map(message => {
+          {messagesForDisplay.map(message => {
             const unread = !isRead(message);
             const { name: parsedSenderName, address: senderAddress } = getFromParts(message);
             const senderName = parsedSenderName || 'Unknown Sender';

@@ -15,8 +15,13 @@ import { toast } from 'react-toastify';
 import MenuProfile from './HeaderMenu_Profile';
 import MenuSettings from './HeaderMenu_Settings';
 import MarkEmailUnreadIcon from '@mui/icons-material/MarkEmailUnread';
+import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import { useDataCache } from './services/ctxDataCache';
+import { useMatch, useNavigate } from 'react-router-dom';
+import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
+import { markApiThreadAsRead } from './services/gMailApi';
+import { isRead } from './helpers/emailParser';
 
 const Search = styled('div')(({ theme }) => ({
   position: 'relative',
@@ -48,8 +53,18 @@ const SearchInput = styled(InputBase)(({ theme }) => ({
 
 const Header: React.FC = () => {
   const cache = useDataCache();
+  const navigate = useNavigate();
+  const threadRouteMatch = useMatch('/thread/:threadId');
+  const currentThreadId = threadRouteMatch?.params.threadId;
+  const inThreadDetailView = !!currentThreadId;
   const [searchQuery, setSearchQuery] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [threadActionPending, setThreadActionPending] = useState(false);
+
+  const currentThreadHeader = currentThreadId
+    ? cache.currentPageThreads.find(thread => thread.id === currentThreadId)
+    : undefined;
+  const isCurrentThreadRead = currentThreadHeader ? !currentThreadHeader.hasUnread : true;
 
   const onRefreshEmails = async () => {
     setRefreshing(true);
@@ -64,6 +79,36 @@ const Header: React.FC = () => {
   const onSearchSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     toast.info("TBD =)");
+  };
+
+  const onToggleCurrentThreadRead = async () => {
+    if (!currentThreadId) return;
+
+    setThreadActionPending(true);
+    try {
+      let markAsRead = !isCurrentThreadRead;
+      if (!currentThreadHeader) {
+        const threadMessages = await cache.getCachedThreadMessages(currentThreadId);
+        markAsRead = !threadMessages.every(message => isRead(message));
+      }
+
+      await markApiThreadAsRead(currentThreadId, markAsRead);
+      cache.setCachedThreadReadState(currentThreadId, markAsRead);
+    } finally {
+      setThreadActionPending(false);
+    }
+  };
+
+  const onTrashCurrentThread = async () => {
+    if (!currentThreadId) return;
+
+    setThreadActionPending(true);
+    try {
+      await cache.trashThreadById(currentThreadId);
+      navigate('/', { replace: true });
+    } finally {
+      setThreadActionPending(false);
+    }
   };
 
   const onComposeClick = () => {
@@ -89,16 +134,42 @@ const Header: React.FC = () => {
         bgcolor: theme => theme.palette.mode === 'dark' ? '#232323' : '#fafbfc',
       }}
     >
-      <span title="Mark selected threads as read">
-        <IconButton
-          aria-label="Mark selected threads as read"
-          size="small"
-          onClick={() => cache.markCheckedRowIdsAsRead(true)}
-          disabled={!cache.checkedRowIds.ids.size}
-        >
-          <MarkEmailUnreadIcon />
-        </IconButton>
-      </span>
+      {inThreadDetailView ? (
+        <>
+          <span title={isCurrentThreadRead ? 'Mark thread as unread' : 'Mark thread as read'}>
+            <IconButton
+              aria-label={isCurrentThreadRead ? 'Mark thread as unread' : 'Mark thread as read'}
+              size="small"
+              onClick={() => void onToggleCurrentThreadRead()}
+              disabled={threadActionPending}
+            >
+              {isCurrentThreadRead ? <MarkEmailReadIcon /> : <MarkEmailUnreadIcon />}
+            </IconButton>
+          </span>
+
+          <span title="Move thread to trash">
+            <IconButton
+              aria-label="Move thread to trash"
+              size="small"
+              onClick={() => void onTrashCurrentThread()}
+              disabled={threadActionPending}
+            >
+              <DeleteOutlineIcon />
+            </IconButton>
+          </span>
+        </>
+      ) : (
+        <span title="Mark selected threads as read">
+          <IconButton
+            aria-label="Mark selected threads as read"
+            size="small"
+            onClick={() => cache.markCheckedRowIdsAsRead(true)}
+            disabled={!cache.checkedRowIds.ids.size}
+          >
+            <MarkEmailUnreadIcon />
+          </IconButton>
+        </span>
+      )}
 
     </Box>
 

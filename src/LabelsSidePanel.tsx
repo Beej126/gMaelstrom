@@ -106,13 +106,9 @@ const LabelsSidePanel: React.FC = () => {
                         onClick={() => handleLabelClick(label.id)}
                         sx={{
                           px: 0,
-                          opacity: LABEL_LIST_OPACITY,
-                          '&.Mui-selected, &.Mui-selected:hover': {
-                            opacity: 1,
-                          },
                         }}
                       >
-                        <ListItemIcon sx={{ mt: "-3px", minWidth: 24, display: 'flex', justifyContent: 'center' }}>
+                        <ListItemIcon sx={{ mt: "-3px", minWidth: 24, display: 'flex', justifyContent: 'center', opacity: LABEL_LIST_OPACITY }}>
                           <Box sx={{ display: 'flex', alignItems: 'center' }}>
                             {label.icon}
                           </Box>
@@ -132,7 +128,23 @@ const LabelsSidePanel: React.FC = () => {
                           <Box sx={{ height: "15px", fontSize: 11, borderRadius: '50%', mt: "-4px", mr: "5px", px: "5px", py: 0, bgcolor: "blue" }}>s</Box>
                         )}
 
-                        <ListItemText primary={`${label.displayName} (${getUnreadCount(label.id)})`}
+                        <ListItemText
+                          primary={(() => {
+                            const unreadCount = getUnreadCount(label.id);
+                            return (
+                              <>
+                                <Box component="span" sx={{ opacity: LABEL_LIST_OPACITY }}>
+                                  {label.displayName}{unreadCount ? ' (' : ''}
+                                </Box>
+                                {unreadCount ? (
+                                  <>
+                                    <Box component="span">{unreadCount}</Box>
+                                    <Box component="span" sx={{ opacity: LABEL_LIST_OPACITY }}>)</Box>
+                                  </>
+                                ) : null}
+                              </>
+                            );
+                          })()}
                           slotProps={{
                             primary: {
                               noWrap: true,

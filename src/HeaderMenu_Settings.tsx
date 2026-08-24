@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Menu,
   MenuItem,
   Divider,
   Box,
@@ -8,7 +7,11 @@ import {
   ListItemIcon,
   ListItemText,
   Switch,
-  IconButton
+  TextField,
+  IconButton,
+  MenuList,
+  Paper,
+  Popper,
 } from '@mui/material';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
 import LightModeIcon from '@mui/icons-material/LightMode';
@@ -77,25 +80,20 @@ const SettingsMenu: React.FC = _ => {
       <SettingsIcon />
     </IconButton>
 
-    <Menu
-      // lowering the zIndex down to 1 (theme default 1300) allows the label panel settings to be clickable while the menu is open
-      sx={{ zIndex: 1 }}
-      disablePortal={true}
-      anchorEl={anchorEl}
+    <Popper
       open={Boolean(anchorEl)}
-
-      onClose={(_event, reason) => {
-        // ignore backdrop clicks; only close via icon toggle or explicit handlers (e.g. ESC key)
-        //   this way leaving menu open also becomes an edit mode for the labels side panel (and anything else that comes up like that)
-        if ((reason as string) !== 'backdropClick') onClose();
-      }}
-
+      anchorEl={anchorEl}
+      placement="bottom-end"
+      disablePortal
+      sx={{ zIndex: theme => theme.zIndex.modal }}
     >
-      <Box px={2} py={1}>
-        <Typography variant="subtitle1">Settings</Typography>
-      </Box>
+      <Paper elevation={8}>
+        <MenuList>
+          <Box px={2} py={1}>
+            <Typography variant="subtitle1">Settings</Typography>
+          </Box>
 
-      <Divider />
+          <Divider />
 
       <MenuItem
         onClick={onToggleDarkMode} // it seems nice to have the whole menu item clickable versus needing to click the toggle widget specifically
@@ -112,6 +110,30 @@ const SettingsMenu: React.FC = _ => {
 
       <Divider sx={{ my: 0, minHeight: 0 }} />
 
+      <MenuItem sx={{ justifyContent: 'space-between', gap: 2 }} onClick={e => e.stopPropagation()}>
+        <ListItemText primary="Inbox polling (seconds)" secondary="0 disables polling" />
+        <TextField
+          type="number"
+          size="small"
+          value={settings.inboxPollingIntervalSeconds}
+          onChange={event => {
+            const nextValue = Number(event.target.value);
+            if (Number.isNaN(nextValue) || nextValue < 0) return;
+            settings.setInboxPollingIntervalSeconds(nextValue);
+          }}
+          onClick={e => e.stopPropagation()}
+          slotProps={{
+            htmlInput: {
+              min: 0,
+              step: 1,
+            },
+          }}
+          sx={{ width: 90 }}
+        />
+      </MenuItem>
+
+      <Divider sx={{ my: 0, minHeight: 0 }} />
+
       {/* <MenuItem onClick={onUnignoreAllWarnings}>
         <ListItemIcon>
           <WarningIcon color="primary" />
@@ -119,9 +141,10 @@ const SettingsMenu: React.FC = _ => {
         <ListItemText>Un-Ignore All Warnings</ListItemText>
       </MenuItem> */}
 
-      <MenuItem onClick={() => toast.info("fresh toast!")}>Toast Test</MenuItem>
-
-    </Menu>
+          <MenuItem onClick={() => toast.info("fresh toast!")}>Toast Test</MenuItem>
+        </MenuList>
+      </Paper>
+    </Popper>
   </>;
 };
 

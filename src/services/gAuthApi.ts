@@ -27,7 +27,9 @@ import { StrictRequired } from "../helpers/typeHelpers";
 
 //provide user state as a hook for typical auto-refresh react bindings
 export function useUser() {
-    const [user, setUser] = useState<AuthedUser>();
+    const [user, setUser] = useState<AuthedUser | undefined>(() =>
+        authedUser ?? getFromSessionStorage<AuthedUser>(AUTHED_USER_STORAGE_KEY) ?? undefined
+    );
     useEffect(() => { getAuthedUser().finally(() => setUser(authedUser!)); }, []);
     return user;
 }
