@@ -10,6 +10,7 @@ import {
   Typography,
 } from '@mui/material';
 import { Close as CloseIcon, Download as DownloadIcon } from '@mui/icons-material';
+import mammoth from 'mammoth';
 import { Attachment, bytesToArrayBuffer, decodeBase64ToBytes, decodeTextBytes } from './helpers/emailParser';
 
 interface AttachmentViewerProps {
@@ -28,7 +29,7 @@ type DragState = {
   pointerOffsetY: number;
 };
 
-export type AttachmentPreviewKind = 'pdf' | 'image' | 'text' | 'unsupported';
+export type AttachmentPreviewKind = 'pdf' | 'image' | 'text' | 'docx' | 'unsupported';
 
 export const getAttachmentPreviewKind = (attachment: Attachment): AttachmentPreviewKind => {
   const mimeType = attachment.mimeType?.toLowerCase() ?? '';
@@ -37,6 +38,7 @@ export const getAttachmentPreviewKind = (attachment: Attachment): AttachmentPrev
   if (mimeType === 'application/pdf' || fileName.endsWith('.pdf')) return 'pdf';
   if (mimeType.startsWith('image/')) return 'image';
   if (mimeType === 'text/plain' || fileName.endsWith('.txt')) return 'text';
+  if (mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' || fileName.endsWith('.docx')) return 'docx';
   return 'unsupported';
 };
 
@@ -54,6 +56,7 @@ const AttachmentViewer: React.FC<AttachmentViewerProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [objectUrl, setObjectUrl] = useState<string | null>(null);
   const [textContent, setTextContent] = useState<string>('');
+  const [docxHtml, setDocxHtml] = useState<string>('');
   const [dialogReady, setDialogReady] = useState(false);
   const [dragPosition, setDragPosition] = useState(initialPosition);
   const [dragState, setDragState] = useState<DragState | null>(null);
@@ -101,6 +104,7 @@ const AttachmentViewer: React.FC<AttachmentViewerProps> = ({
     setLoading(true);
     setError(null);
     setTextContent('');
+    setDocxHtml('');
 
     setObjectUrl(previousUrl => {
       if (previousUrl) {
@@ -113,36 +117,60 @@ const AttachmentViewer: React.FC<AttachmentViewerProps> = ({
       return;
     }
 
-    try {
-      const bytes = decodeBase64ToBytes(attachmentData);
+    let cancelled = false;
 
-      if (previewKind === 'pdf') {
-        const buffer = bytesToArrayBuffer(bytes);
-        const blob = new Blob([buffer], { type: 'application/pdf' });
-        setObjectUrl(URL.createObjectURL(blob));
-        return;
+    const loadPreview = async () => {
+      try {
+        const bytes = decodeBase64ToBytes(attachmentData);
+
+        if (previewKind === 'pdf') {
+          const buffer = bytesToArrayBuffer(bytes);
+          const blob = new Blob([buffer], { type: 'application/pdf' });
+          if (!cancelled) setObjectUrl(URL.createObjectURL(blob));
+          return;
+        }
+
+        if (previewKind === 'image') {
+          const buffer = bytesToArrayBuffer(bytes);
+          const blob = new Blob([buffer], { type: attachment.mimeType || 'application/octet-stream' });
+          if (!cancelled) setObjectUrl(URL.createObjectURL(blob));
+          return;
+        }
+
+        if (previewKind === 'text') {
+          if (!cancelled) {
+            setTextContent(decodeTextBytes(bytes));
+            setLoading(false);
+          }
+          return;
+        }
+
+        if (previewKind === 'docx') {
+          const result = await mammoth.convertToHtml({ arrayBuffer: bytesToArrayBuffer(bytes) });
+          if (!cancelled) {
+            setDocxHtml(result.value);
+            setLoading(false);
+          }
+          return;
+        }
+
+        if (!cancelled) {
+          setError('Preview is not available for this file type.');
+          setLoading(false);
+        }
+      } catch (previewError) {
+        console.error(`Error initializing ${previewKind} viewer:`, previewError);
+        if (!cancelled) {
+          setError('Failed to load preview');
+          setLoading(false);
+        }
       }
+    };
 
-      if (previewKind === 'image') {
-        const buffer = bytesToArrayBuffer(bytes);
-        const blob = new Blob([buffer], { type: attachment.mimeType || 'application/octet-stream' });
-        setObjectUrl(URL.createObjectURL(blob));
-        return;
-      }
-
-      if (previewKind === 'text') {
-        setTextContent(decodeTextBytes(bytes));
-        setLoading(false);
-        return;
-      }
-
-      setError('Preview is not available for this file type.');
-      setLoading(false);
-    } catch (previewError) {
-      console.error(`Error initializing ${previewKind} viewer:`, previewError);
-      setError('Failed to load preview');
-      setLoading(false);
-    }
+    void loadPreview();
+    return () => {
+      cancelled = true;
+    };
   }, [attachment.mimeType, attachmentData, dialogReady, open, previewKind]);
 
   useEffect(() => () => {
@@ -271,7 +299,7 @@ const AttachmentViewer: React.FC<AttachmentViewerProps> = ({
             <Paper sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', p: 2, borderRadius: 1 }}>
               <CircularProgress size={30} sx={{ mr: 2 }} />
               <Typography>
-                {previewKind === 'image' ? 'Loading image...' : previewKind === 'pdf' ? 'Loading PDF...' : 'Loading preview...'}
+                {previewKind === 'image' ? 'Loading image...' : previewKind === 'pdf' ? 'Loading PDF...' : previewKind === 'docx' ? 'Loading Word document...' : 'Loading preview...'}
               </Typography>
             </Paper>
           </Box>
@@ -319,6 +347,15 @@ const AttachmentViewer: React.FC<AttachmentViewerProps> = ({
                 {textContent}
               </Typography>
             </Paper>
+          </Box>
+        ) : previewKind === 'docx' && docxHtml ? (
+          <Box sx={{ width: '100%', height: '100%', overflow: 'auto', p: 3, backgroundColor: '#f3f4f6' }}>
+            <iframe
+              srcDoc={`<!doctype html><html><head><style>body{margin:0;background:#fff;color:#202124;font-family:Arial,sans-serif;line-height:1.5;padding:48px;box-sizing:border-box}img{max-width:100%;height:auto}table{border-collapse:collapse;max-width:100%}td,th{border:1px solid #c7c7c7;padding:6px 8px}p{margin:0 0 12px}@media(max-width:600px){body{padding:24px}}</style></head><body>${docxHtml}</body></html>`}
+              title={attachment.filename}
+              sandbox=""
+              style={{ border: 'none', width: '100%', minHeight: '100%', display: 'block', backgroundColor: 'white' }}
+            />
           </Box>
         ) : dialogReady ? (
           <Box sx={{ p: 3, textAlign: 'center' }}>

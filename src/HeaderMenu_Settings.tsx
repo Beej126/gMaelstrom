@@ -111,15 +111,15 @@ const SettingsMenu: React.FC = _ => {
       <Divider sx={{ my: 0, minHeight: 0 }} />
 
       <MenuItem sx={{ justifyContent: 'space-between', gap: 2 }} onClick={e => e.stopPropagation()}>
-        <ListItemText primary="Inbox polling (seconds)" secondary="0 disables polling" />
+        <ListItemText primary="Polling Interval" secondary="Seconds; 0 disables polling" />
         <TextField
           type="number"
           size="small"
-          value={settings.inboxPollingIntervalSeconds}
+          value={settings.pollingIntervalSeconds}
           onChange={event => {
             const nextValue = Number(event.target.value);
             if (Number.isNaN(nextValue) || nextValue < 0) return;
-            settings.setInboxPollingIntervalSeconds(nextValue);
+            settings.setPollingIntervalSeconds(nextValue);
           }}
           onClick={e => e.stopPropagation()}
           slotProps={{

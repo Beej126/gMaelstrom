@@ -1,5 +1,4 @@
 Your personal Google Authentication requires one time setup:
-
 1. Create Project in Google Cloud Console: https://console.cloud.google.com/projectcreate
    1. Project name: **gMaelstrom**
    1. Project ID: {take the default or change if you like}

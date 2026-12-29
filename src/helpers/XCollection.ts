@@ -9,6 +9,7 @@ export function useXCollectionState<ID, V, SortKey>(
   filterEnabled: boolean = true
 ): {
   sortedFiltered: V[],
+  allValues: V[],
   byId: (key: ID | undefined) => V | undefined,
   setEntries: (entries: Array<[ID, V]>) => void,
   setItem: (id: ID, value: V) => void,
@@ -48,6 +49,7 @@ export function useXCollectionState<ID, V, SortKey>(
 
   return {
     sortedFiltered: collection.sortedValues,
+    allValues: Array.from(collection.byId.values()),
     byId: (key: ID | undefined) => collection.get(key),
     setEntries,
     setItem,
@@ -101,11 +103,8 @@ export class XCollection<ID, V, SortKey> {
   private rebuildSortedArray() {
     this.sortedValues.length = 0;
     const active = this.filterEnabled ? this.filter : undefined;
-    let index = 0;
     for (const [, value] of this.bySort.entries()) {
       if (!active || active(value)) {
-        const v = (value as Expando);
-        if (v.sortNum !== undefined) v.sortNum = index++;
         this.sortedValues.push(value);
       }
     }

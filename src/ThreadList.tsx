@@ -1,6 +1,7 @@
-import React, { useMemo, useCallback } from 'react';
+import React, { useMemo, useCallback, useRef } from 'react';
 import { Box, IconButton, MenuItem, Typography } from '@mui/material';
 import { DataGrid, GridColDef, GridColumnMenu, GridColumnMenuItemProps, GridColumnMenuProps, GridColumnResizeParams, GridRenderCellParams, GridRowParams } from '@mui/x-data-grid';
+import type { GridLocaleText } from '@mui/x-data-grid';
 import { formatDistanceToNow } from 'date-fns';
 import { useNavigate } from 'react-router-dom';
 import AttachFileIcon from '@mui/icons-material/AttachFile';
@@ -17,6 +18,10 @@ import { useUser } from './services/gAuthApi';
 const emailRowHeight = 26;
 const MAX_VISIBLE_PARTICIPANTS = 5;
 const READ_ROW_OPACITY = 0.7;
+const THREAD_GRID_LOCALE_TEXT: Partial<GridLocaleText> = {
+  paginationDisplayedRows: ({ from, to, count, estimated }) =>
+    `${from}–${to} of ${count !== -1 ? count : estimated && estimated > to ? `~${estimated}` : `more than ${to}`}`,
+};
 const DEFAULT_THREAD_LIST_COLUMN_WIDTHS: Record<ThreadListAutoSizeField, number> = {
   from: 150,
   subject: 360,
@@ -39,9 +44,9 @@ const splitAddressHeader = (rawHeaderValue: string): string[] => {
 };
 
 const parseMailbox = (rawPart: string): ParsedMailbox => {
-  const bracketMatch = rawPart.match(/^\s*["']?(.+?)["']?\s*<([^>]+)>\s*$/);
+  const bracketMatch = rawPart.match(/^\s*(?:["']?(.+?)["']?\s*)?<([^>]+)>\s*$/);
   if (bracketMatch) {
-    const name = bracketMatch[1].trim();
+    const name = (bracketMatch[1] ?? '').trim();
     const address = bracketMatch[2].trim();
     const resolvedName = isEmailLike(name) ? '' : name;
     return {
@@ -72,19 +77,26 @@ const getThreadParticipants = (thread: GThreadHeader, currentUserEmail?: string)
   const normalizedUserEmail = currentUserEmail?.trim().toLowerCase();
   const uniqueParticipants: string[] = [];
   const seen = new Set<string>();
+  let includesCurrentUser = false;
 
   rawParticipants.forEach(rawParticipant => {
     const participant = parseMailbox(rawParticipant);
     const normalizedAddress = participant.address?.trim().toLowerCase();
     const isMe = !!normalizedUserEmail && !!normalizedAddress && normalizedAddress === normalizedUserEmail;
-    const display = isMe ? 'me' : (participant.name || getAddressLocalPart(participant.address) || '').trim();
+    if (isMe) {
+      includesCurrentUser = true;
+      return;
+    }
+    const display = (participant.name || getAddressLocalPart(participant.address) || '').trim();
     if (!display) return;
 
-    const dedupeKey = isMe ? 'me' : (normalizedAddress || display.toLowerCase());
+    const dedupeKey = normalizedAddress || display.toLowerCase();
     if (seen.has(dedupeKey)) return;
     seen.add(dedupeKey);
     uniqueParticipants.push(display);
   });
+
+  if (uniqueParticipants.length === 0 && includesCurrentUser) uniqueParticipants.push('me');
 
   if (uniqueParticipants.length > MAX_VISIBLE_PARTICIPANTS) {
     return [...uniqueParticipants.slice(0, MAX_VISIBLE_PARTICIPANTS), '...'].join(', ');
@@ -141,6 +153,8 @@ const ThreadListColumnMenu: React.FC<ThreadListColumnMenuProps> = ({ autoSizeFie
 
 const ThreadList: React.FC = () => {
   const cache = useDataCache();
+  const cacheRef = useRef(cache);
+  cacheRef.current = cache;
   const settings = useSettings();
   const user = useUser();
   const navigate = useNavigate();
@@ -148,8 +162,12 @@ const ThreadList: React.FC = () => {
 
   const onTrashThread = useCallback(async (event: React.MouseEvent, threadId: string) => {
     event.stopPropagation();
-    await cache.trashThreadById(threadId);
-  }, [cache]);
+    try { await cacheRef.current.trashThreadById(threadId); } catch { /* The API reports the error. */ }
+  }, []);
+
+  const labelNames = JSON.stringify(cache.labels.sortedFiltered.map(label => [label.id, label.displayName, label.isSystem]));
+  const selectedLabelId = cache.selectedLabelId;
+  const paginationMeta = useMemo(() => ({ hasNextPage: cache.hasNextPage }), [cache.hasNextPage]);
 
   const getStoredWidth = useCallback((field: ThreadListAutoSizeField) => {
     return settings.threadListColumnWidths[field] ?? DEFAULT_THREAD_LIST_COLUMN_WIDTHS[field];
@@ -233,7 +251,8 @@ const ThreadList: React.FC = () => {
               <IconButton
                 size="small"
                 aria-label="Move thread to trash"
-                title="Move thread to trash"
+                title={selectedLabelId === 'TRASH' ? 'Thread is already in Trash' : 'Move thread to trash'}
+                disabled={selectedLabelId === 'TRASH'}
                 onClick={event => void onTrashThread(event, params.row.id)}
                 onMouseDown={event => event.stopPropagation()}
               >
@@ -282,8 +301,8 @@ const ThreadList: React.FC = () => {
       ...(settings.threadListAutoSizeField === 'labels' ? { flex: 1, minWidth: 160 } : { width: getStoredWidth('labels') }),
       renderCell: (params: GridRenderCellParams<GThreadHeader>) => {
         const labels = (params.row.labelIds ?? [])
-          .map(labelId => cache.labels.byId(labelId))
-          .filter((label): label is NonNullable<ReturnType<typeof cache.labels.byId>> => !!label);
+          .map(labelId => cacheRef.current.labels.byId(labelId))
+          .filter((label): label is NonNullable<ReturnType<typeof cacheRef.current.labels.byId>> => !!label);
 
         const userLabels = labels
           .filter(label => !label.isSystem)
@@ -308,20 +327,24 @@ const ThreadList: React.FC = () => {
       },
       resizable: true,
     },
-  ], [cache, getStoredWidth, onTrashThread, renderHeaderLabel, settings.threadListAutoSizeField, user?.email]);
+  ], [selectedLabelId, labelNames, getStoredWidth, onTrashThread, renderHeaderLabel, settings.threadListAutoSizeField, user?.email]);
 
   const onRowClick = useCallback((params: GridRowParams<GThreadHeader>) => {
+    if (cache.checkedRowIds.type === 'include' && cache.checkedRowIds.ids.size > 0) return;
     navigate(`/thread/${params.row.id}`);
-  }, [navigate]);
+  }, [cache.checkedRowIds, navigate]);
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden' }} ref={refGrid}>
+    <Box sx={{ flex: 1, minHeight: 0, overflow: 'hidden', pointerEvents: cache.movingSelectedThreads || cache.trashingSelectedThreads ? 'none' : undefined }} ref={refGrid}>
       <DataGrid
         autoHeight={false}
         loading={cache.loading}
         rows={cache.currentPageThreads}
         rowHeight={emailRowHeight}
-        rowCount={cache.totalThreads}
+        rowCount={cache.hasNextPage ? -1 : cache.totalThreads}
+        estimatedRowCount={cache.hasNextPage && cache.totalThreads > 0 ? cache.totalThreads : undefined}
+        paginationMeta={paginationMeta}
+        localeText={THREAD_GRID_LOCALE_TEXT}
         onRowClick={onRowClick}
         onColumnWidthChange={onColumnWidthChange}
         getRowClassName={params => params.row.hasUnread ? 'email-unread' : 'email-read'}
@@ -336,6 +359,8 @@ const ThreadList: React.FC = () => {
           } as ThreadListColumnMenuProps,
         }}
         checkboxSelection={true}
+        disableRowSelectionExcludeModel
+        keepNonExistentRowsSelected
         disableRowSelectionOnClick={true}
         rowSelectionModel={cache.checkedRowIds}
         onRowSelectionModelChange={cache.setCheckedRowIds}

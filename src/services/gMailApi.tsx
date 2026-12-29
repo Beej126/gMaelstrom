@@ -8,7 +8,7 @@ import { StrictRequired } from '../helpers/typeHelpers';
 // extend some base gmail API types to make some fields required that we always expect to be present so callers don't need to be littered with unecessary undefined checks to avoid lint errors
 type GLabelVisibility = 'labelShow' | 'labelShowIfUnread' | 'labelHide' | undefined;
 type GLabelType = "system" | "user";
-export type GLabel = StrictRequired<Pick<gmail_v1.Schema$Label, 'id' | 'name' | 'threadsUnread'>> & { type: GLabelType; labelListVisibility: GLabelVisibility };
+export type GLabel = StrictRequired<Pick<gmail_v1.Schema$Label, 'id' | 'name' | 'threadsUnread'>> & { type: GLabelType; labelListVisibility: GLabelVisibility; threadsTotal?: number | null };
 
 export type GMessage = StrictRequired<Pick<gmail_v1.Schema$Message, 'id' | 'threadId' | 'snippet' | 'labelIds'>> & gmail_v1.Schema$Message;
 export type GThread = StrictRequired<Pick<gmail_v1.Schema$Thread, 'id' | 'snippet'>> & gmail_v1.Schema$Thread;
@@ -31,6 +31,9 @@ export const getApiAttachmentData = (messageId: string, attachmentId: string) =>
     resp.data?.replace(/-/g, '+').replace(/_/g, '/'));
 
 const getApiLabels = () => gApiFetchJson<{ labels: GLabel[] }>('labels').then(resp => resp.labels ?? []);
+const getApiLabel = (labelId: string) => gApiFetchJson<GLabel>(`labels/${encodeURIComponent(labelId)}`, 'GET', undefined, undefined, true);
+const deleteApiLabel = (labelId: string) => gApiFetchJson<void>(`labels/${encodeURIComponent(labelId)}`, 'DELETE');
+const renameApiLabel = (labelId: string, name: string) => gApiFetchJson<GLabel>(`labels/${encodeURIComponent(labelId)}`, 'PATCH', { name });
 
 // docs: https://developers.google.com/gmail/api/reference/rest/v1/users.labels/patch
 export const setApiLabelVisibility = async (labelId: string, labelListVisibility: GLabelVisibility) => {
@@ -41,7 +44,7 @@ export const setApiLabelVisibility = async (labelId: string, labelListVisibility
 export type GThreadWithMessages = StrictRequired<Pick<gmail_v1.Schema$Thread, 'id' | 'snippet' | 'messages'>> & {
   messages: GMessage[];
 };
-export type GListThreadsResponse = StrictRequired<Pick<gmail_v1.Schema$ListThreadsResponse, 'nextPageToken' | 'resultSizeEstimate'>> & { threads: GThread[] };
+export type GListThreadsResponse = { nextPageToken?: string | null; resultSizeEstimate?: number | null; threads?: GThread[] };
 export type GThreadHeader = {
   id: string;
   snippet: string;
@@ -57,12 +60,13 @@ export type GThreadHeader = {
 export const getApiThreadsByLabelId = (
   labelId: string,
   pageSize: number,
-  pageToken: string | null
+  pageToken: string | null,
+  bypassDedupe = false
 ) => gApiFetchJson<GListThreadsResponse>("threads", "GET", {
   maxResults: pageSize.toString(),
   labelIds: labelId, // Note: The API allows multiple labels via CSV if that's ever handy
   pageToken: pageToken,
-});
+}, undefined, bypassDedupe);
 
 export const getApiThreadDetailsById = async (threadId: string, format: 'full' | 'metadata' = 'full'): Promise<GThreadWithMessages> =>
   gApiFetchJson<GThreadWithMessages>(`threads/${threadId}?format=${format}`);
@@ -88,6 +92,12 @@ export const markApiThreadIdsAsRead = async (threadIds: string[], asRead: boolea
   }
 };
 
+export const moveApiThreadToLabel = (threadId: string, sourceLabelId: string, targetLabelId: string) =>
+  gApiFetchJson<GThreadWithMessages>(`threads/${encodeURIComponent(threadId)}/modify`, 'POST', {
+    removeLabelIds: [sourceLabelId],
+    addLabelIds: [targetLabelId],
+  });
+
 export const trashApiThread = async (threadId: string) => {
   if (!threadId) return;
 
@@ -111,9 +121,10 @@ const inflightFetches = new Map<string, Promise<any>>();
  */
 export const gApiFetchJson = async <T,>(
   endpoint: string,
-  method: "GET" | "POST" | "PATCH" = "GET",
+  method: "GET" | "POST" | "PATCH" | "DELETE" = "GET",
   parms?: object,
-  token?: string
+  token?: string,
+  bypassDedupe = false
 ): Promise<T> => {
 
   const sanitizedParms = parms
@@ -130,7 +141,7 @@ export const gApiFetchJson = async <T,>(
   // Avoid duplicate GET fetches (e.g. React fires effects twice in dev builds under strict mode).
   // Key by the full resolved URL so different query strings do not collapse into the same inflight request.
   const inflightKey = `${method}:${url}`;
-  if (method === 'GET') {
+  if (method === 'GET' && !bypassDedupe) {
     const existingFetch = inflightFetches.get(inflightKey);
     if (existingFetch) return existingFetch;
   }
@@ -155,10 +166,13 @@ export const gApiFetchJson = async <T,>(
         // if unauthorized, attempt *once* to get a fresh token and retry
         if (response.status === 401 && !token) { if (attempt === 1) continue; else throw new Error("Auth failed"); }
 
-        if (!response.ok) throw new Error(response.statusText ? response.statusText : (await response.json()).error?.message);
+        if (!response.ok) {
+          const errorBody = await response.json().catch(() => undefined);
+          throw new Error(errorBody?.error?.message || response.statusText || `HTTP ${response.status}`);
+        }
 
-        // Gmail batchModify returns 204 No Content which is ok
-        if (response.status === 204) return null;
+        // Gmail deletes and batchModify may return an empty response.
+        if (response.status === 204 || method === 'DELETE') return null;
 
         return response.json();
 
@@ -166,12 +180,12 @@ export const gApiFetchJson = async <T,>(
         toast.error(<>GMail API: { endpoint } { ex instanceof Error ? <><br/><br/>{ex.message}</> : "" } </>);
         throw ex;
       } finally {
-        if (method === 'GET') inflightFetches.delete(inflightKey);
+        if (method === 'GET' && !bypassDedupe) inflightFetches.delete(inflightKey);
       }
     };
   })();
 
-  if (method === 'GET') inflightFetches.set(inflightKey, fetchPromise);
+  if (method === 'GET' && !bypassDedupe) inflightFetches.set(inflightKey, fetchPromise);
   return fetchPromise;
 };
 
@@ -179,6 +193,9 @@ export default {
   getApiAttachmentData,
 
   getApiLabels,
+  getApiLabel,
+  deleteApiLabel,
+  renameApiLabel,
   setApiLabelVisibility,
 
   getApiThreadsByLabelId,
@@ -186,5 +203,6 @@ export default {
   getApiThreadMessages,
   markThreadAsRead: markApiThreadAsRead,
   markThreadIdsAsRead: markApiThreadIdsAsRead,
+  moveThreadToLabel: moveApiThreadToLabel,
   trashThread: trashApiThread,
 };

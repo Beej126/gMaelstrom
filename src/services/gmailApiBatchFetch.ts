@@ -85,3 +85,64 @@ export const gmailApiThreadBatchFetch = (threadIds: string[]): Promise<GThreadWi
 
 export const gmailApiLabelBatchFetch = (labelIds: string[]): Promise<GLabel[]> =>
   gmailApiBatchFetch<GLabel>(labelIds.map(labelId => `/gmail/v1/users/me/labels/${labelId}`));
+
+export type BatchThreadResult = { id: string; success: boolean };
+
+// Batch thread-level operations so conversations are handled as a whole.
+const gmailApiBatchThreadAction = async (
+  threadIds: string[],
+  action: 'trash' | 'modify',
+  payload: object | undefined,
+  onChunk: (results: BatchThreadResult[]) => void,
+): Promise<void> => {
+  const requestBody = payload ? JSON.stringify(payload) : '';
+  const contentLength = new TextEncoder().encode(requestBody).length;
+  for (let start = 0; start < threadIds.length; start += 50) {
+    const ids = threadIds.slice(start, start + 50);
+    const boundary = `trash_batch_${Math.random().toString(36).slice(2)}`;
+    const body = ids.map((id, index) => [
+      `--${boundary}`,
+      'Content-Type: application/http',
+      `Content-ID: <item-${index}>`,
+      '',
+      `POST /gmail/v1/users/me/threads/${encodeURIComponent(id)}/${action}`,
+      ...(payload ? ['Content-Type: application/json; charset=UTF-8'] : []),
+      `Content-Length: ${contentLength}`,
+      '',
+      requestBody,
+      '',
+    ].join('\r\n')).join('') + `--${boundary}--\r\n`;
+
+    let response: Response | undefined;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const token = (await getAuthedUser(attempt === 1))?.accessToken;
+      response = await fetch('https://gmail.googleapis.com/batch/gmail/v1', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': `multipart/mixed; boundary=${boundary}` },
+        body,
+      });
+      if (response.status !== 401 || attempt === 1) break;
+    }
+    if (!response?.ok) throw new Error(`Gmail batch request failed (${response?.status ?? 'unknown status'}).`);
+    const contentType = response.headers.get('content-type') ?? '';
+    const responseBoundary = /boundary\s*=\s*(?:"([^"]+)"|([^;\s]+))/i.exec(contentType);
+    if (!responseBoundary) throw new Error('Gmail returned an unreadable batch response.');
+    const parts = (await response.text()).split(`--${responseBoundary[1] ?? responseBoundary[2]}`)
+      .filter(part => /HTTP\/\d(?:\.\d)?\s+\d{3}/i.test(part));
+    const hasContentIds = parts.some(part => /content-id:\s*<response-item-\d+>/i.test(part));
+    const outcomes = new Map<number, boolean>();
+    parts.forEach((part, position) => {
+      const contentId = /content-id:\s*<response-item-(\d+)>/i.exec(part);
+      const index = contentId ? Number(contentId[1]) : hasContentIds ? -1 : position;
+      const status = /HTTP\/\d(?:\.\d)?\s+(\d{3})/i.exec(part);
+      if (index >= 0 && index < ids.length && status) outcomes.set(index, Number(status[1]) >= 200 && Number(status[1]) < 300);
+    });
+    onChunk(ids.map((id, index) => ({ id, success: outcomes.get(index) === true })));
+  }
+};
+
+export const gmailApiTrashThreads = (threadIds: string[], onChunk: (results: BatchThreadResult[]) => void): Promise<void> =>
+  gmailApiBatchThreadAction(threadIds, 'trash', undefined, onChunk);
+
+export const gmailApiMoveThreads = (threadIds: string[], sourceLabelId: string, targetLabelId: string, onChunk: (results: BatchThreadResult[]) => void): Promise<void> =>
+  gmailApiBatchThreadAction(threadIds, 'modify', { removeLabelIds: [sourceLabelId], addLabelIds: [targetLabelId] }, onChunk);

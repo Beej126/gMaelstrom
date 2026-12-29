@@ -17,6 +17,7 @@ import MenuSettings from './HeaderMenu_Settings';
 import MarkEmailUnreadIcon from '@mui/icons-material/MarkEmailUnread';
 import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import RefreshIcon from '@mui/icons-material/Refresh';
+import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useDataCache } from './services/ctxDataCache';
 import { useMatch, useNavigate } from 'react-router-dom';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -106,6 +107,20 @@ const Header: React.FC = () => {
     try {
       await cache.trashThreadById(currentThreadId);
       navigate('/', { replace: true });
+    } catch {
+      // The API reports the error; keep the current thread open.
+    } finally {
+      setThreadActionPending(false);
+    }
+  };
+
+  const onMarkSelectedThreads = async () => {
+    if (cache.selectedThreadsMarkAsRead === undefined || threadActionPending) return;
+    setThreadActionPending(true);
+    try {
+      await cache.markCheckedRowIdsAsRead(cache.selectedThreadsMarkAsRead);
+    } catch {
+      // The API reports the error.
     } finally {
       setThreadActionPending(false);
     }
@@ -126,9 +141,16 @@ const Header: React.FC = () => {
       <RefreshIcon fontSize="small" />
     </IconButton>
 
+    <Button
+      variant="contained"
+      color="primary"
+      startIcon={<CreateIcon />}
+      onClick={onComposeClick}
+      sx={{ mr: 1.5 }}
+    >Compose</Button>
+
     <Box
       sx={{
-        mr: 1.5,
         px: 1, borderRadius: 2,
         border: theme => `2px solid ${theme.palette.divider}`,
         bgcolor: theme => theme.palette.mode === 'dark' ? '#232323' : '#fafbfc',
@@ -136,6 +158,16 @@ const Header: React.FC = () => {
     >
       {inThreadDetailView ? (
         <>
+          <span title="Return to thread list">
+            <IconButton
+              aria-label="Return to thread list"
+              size="small"
+              onClick={() => navigate('/')}
+            >
+              <ArrowBackIcon />
+            </IconButton>
+          </span>
+
           <span title={isCurrentThreadRead ? 'Mark thread as unread' : 'Mark thread as read'}>
             <IconButton
               aria-label={isCurrentThreadRead ? 'Mark thread as unread' : 'Mark thread as read'}
@@ -147,38 +179,41 @@ const Header: React.FC = () => {
             </IconButton>
           </span>
 
-          <span title="Move thread to trash">
+          <span title={cache.selectedLabelId === 'TRASH' ? 'Thread is already in Trash' : 'Move thread to trash'}>
             <IconButton
               aria-label="Move thread to trash"
               size="small"
               onClick={() => void onTrashCurrentThread()}
-              disabled={threadActionPending}
+              disabled={threadActionPending || cache.selectedLabelId === 'TRASH'}
             >
               <DeleteOutlineIcon />
             </IconButton>
           </span>
         </>
-      ) : (
-        <span title="Mark selected threads as read">
+      ) : (<>
+        <span title={cache.selectedThreadsMarkAsRead === undefined && cache.checkedRowIds.ids.size ? 'Read state unavailable for some selected threads' : `Mark selected threads as ${cache.selectedThreadsMarkAsRead === false ? 'unread' : 'read'}`}>
           <IconButton
-            aria-label="Mark selected threads as read"
+            aria-label={`Mark selected threads as ${cache.selectedThreadsMarkAsRead === false ? 'unread' : 'read'}`}
             size="small"
-            onClick={() => cache.markCheckedRowIdsAsRead(true)}
-            disabled={!cache.checkedRowIds.ids.size}
+            onClick={() => void onMarkSelectedThreads()}
+            disabled={cache.selectedThreadsMarkAsRead === undefined || threadActionPending || cache.trashingSelectedThreads || cache.movingSelectedThreads}
           >
-            <MarkEmailUnreadIcon />
+            {cache.selectedThreadsMarkAsRead === false ? <MarkEmailUnreadIcon /> : <MarkEmailReadIcon />}
           </IconButton>
         </span>
-      )}
+        <span title={cache.selectedLabelId === 'TRASH' ? 'Threads are already in Trash' : 'Move selected threads to trash'}>
+          <IconButton
+            aria-label="Move selected threads to trash"
+            size="small"
+            onClick={() => void cache.trashSelectedThreads()}
+            disabled={!cache.checkedRowIds.ids.size || cache.selectedLabelId === 'TRASH' || threadActionPending || cache.trashingSelectedThreads || cache.movingSelectedThreads}
+          >
+            <DeleteOutlineIcon />
+          </IconButton>
+        </span>
+      </>)}
 
     </Box>
-
-    <Button
-      variant="contained"
-      color="primary"
-      startIcon={<CreateIcon />}
-      onClick={onComposeClick}
-    >Compose</Button>
 
     <Box component="form" onSubmit={onSearchSubmit} sx={{ flexGrow: 1, mx: 2 }}>
       <Search>

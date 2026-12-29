@@ -3,6 +3,7 @@ import { useMediaQuery } from '@mui/material';
 import React, { createContext, useContext } from 'react';
 import { EnumValue, makeStringEnum } from '../helpers/typeHelpers';
 import { useLocalStorageState } from '../helpers/useStorageState';
+import { getFromLocalStorage } from '../helpers/browserStorage';
 
 export type ThreadListAutoSizeField = 'from' | 'subject' | 'date' | 'labels';
 export type ThreadListColumnWidths = Partial<Record<ThreadListAutoSizeField, number>>;
@@ -11,8 +12,8 @@ interface SettingsContextType {
   darkMode: boolean;
   toggleDarkMode: () => void;
 
-  inboxPollingIntervalSeconds: number;
-  setInboxPollingIntervalSeconds: (seconds: number) => void;
+  pollingIntervalSeconds: number;
+  setPollingIntervalSeconds: (seconds: number) => void;
 
   threadMessagesNewestFirst: boolean;
   setThreadMessagesNewestFirst: (newestFirst: boolean) => void;
@@ -32,7 +33,7 @@ export const useSettings = () => {
   return context;
 };
 
-export const SettingName = makeStringEnum([...['DARK_MODE', 'INBOX_POLLING_INTERVAL_SECONDS', 'THREAD_MESSAGES_NEWEST_FIRST', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS'] as const]);
+export const SettingName = makeStringEnum([...['DARK_MODE', 'POLLING_INTERVAL_SECONDS', 'THREAD_MESSAGES_NEWEST_FIRST', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS'] as const]);
 export type SettingNameType = EnumValue<typeof SettingName>;
 
 
@@ -42,7 +43,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [darkMode, setDarkMode] = useLocalStorageState<boolean, SettingNameType>(SettingName.DARK_MODE, prefersDarkMode);
   const toggleDarkMode = () => setDarkMode(!darkMode);
 
-  const [inboxPollingIntervalSeconds, setInboxPollingIntervalSeconds] = useLocalStorageState<number, SettingNameType>(SettingName.INBOX_POLLING_INTERVAL_SECONDS, 10);
+  const [pollingIntervalSeconds, setPollingIntervalSeconds] = useLocalStorageState<number, SettingNameType>(SettingName.POLLING_INTERVAL_SECONDS, getFromLocalStorage<number>('INBOX_POLLING_INTERVAL_SECONDS') ?? 10);
   const [threadMessagesNewestFirst, setThreadMessagesNewestFirst] = useLocalStorageState<boolean, SettingNameType>(SettingName.THREAD_MESSAGES_NEWEST_FIRST, false);
   const [threadListAutoSizeField, setThreadListAutoSizeField] = useLocalStorageState<ThreadListAutoSizeField, SettingNameType>(SettingName.THREAD_LIST_AUTO_SIZE_FIELD, 'subject');
   const [threadListColumnWidths, setThreadListColumnWidths] = useLocalStorageState<ThreadListColumnWidths, SettingNameType>(SettingName.THREAD_LIST_COLUMN_WIDTHS, {});
@@ -52,8 +53,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       darkMode,
       toggleDarkMode,
 
-      inboxPollingIntervalSeconds,
-      setInboxPollingIntervalSeconds,
+      pollingIntervalSeconds,
+      setPollingIntervalSeconds,
 
       threadMessagesNewestFirst,
       setThreadMessagesNewestFirst,

@@ -6,7 +6,7 @@ const getFromStorage = <T>(key: string, storage: Storage): T | null => {
 };
 
 const saveToStorage = (key: string, value: boolean | string | number | object | null, storage: Storage) => {
-    if (value) {
+    if (value !== null) {
         storage.setItem(APP_STORAGE_KEY_PREFIX + key, JSON.stringify(value));
     } else {
         storage.removeItem(APP_STORAGE_KEY_PREFIX + key);
