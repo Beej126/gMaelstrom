@@ -1,19 +1,32 @@
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import './AppGlobal.scss';
-import { Box, Paper, Portal, Toolbar, Typography } from '@mui/material';
+import { Backdrop, Box, CircularProgress, Paper, Portal, Toolbar, Typography } from '@mui/material';
 import Header from './Header';
 import LabelsSidePanel from './LabelsSidePanel';
 import { AuthFailed } from './AuthFailed';
 import ThreadList from './ThreadList';
 import ThreadDetail from './ThreadDetail';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
+import { useWaitingForAuthPopup } from './services/gAuthApi';
 
 const App: React.FC = () => {
   const { checkedRowIds, movingSelectedThreads, trashingSelectedThreads } = useDataCache();
+  const waitingForAuthPopup = useWaitingForAuthPopup();
   const hasSelectedThreads = checkedRowIds.type === 'include' && checkedRowIds.ids.size > 0;
   return (
     <Router>
+      <Backdrop open={waitingForAuthPopup} sx={{ zIndex: theme => theme.zIndex.modal + 2 }}>
+        <Paper role="status" aria-live="polite" elevation={12} sx={{ p: 4, mx: 2, textAlign: 'center', maxWidth: 440 }}>
+          <CircularProgress sx={{ mb: 2 }} />
+          <Typography variant="h5" component="h2" gutterBottom>
+            Waiting for Google sign-in
+          </Typography>
+          <Typography>
+            Complete sign-in in the Google popup window to continue. Check behind this window if you don&apos;t see it.
+          </Typography>
+        </Paper>
+      </Backdrop>
       {hasSelectedThreads && (
         <Portal>
           <Paper

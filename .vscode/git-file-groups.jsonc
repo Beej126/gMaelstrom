@@ -3,27 +3,9 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "src/services/ctxdatacache.tsx": "uncategorized",
-    "src/services/ctxlabelcache.tsx": "uncategorized",
-    "tests/selectedthreadreadaction.test.mjs": "uncategorized",
-    "src/helpers/selectedthreadreadaction.ts": "uncategorized",
-    "tests/threadlistrefresh.test.mjs": "uncategorized",
-    "src/helpers/threadlistrefresh.ts": "uncategorized",
-    "tests/threadpagination.test.mjs": "uncategorized",
-    "src/helpers/threadpagination.ts": "uncategorized",
-    "src/services/threads/ctxthreadcache.ts": "uncategorized",
-    "src/services/threads/threadactions.ts": "uncategorized",
-    "src/services/threads/threadattachments.ts": "uncategorized",
-    "src/services/threads/threaddetails.ts": "uncategorized",
-    "src/services/threads/threadlisthelpers.ts": "uncategorized",
     "src/app.tsx": "uncategorized",
-    "src/approot.tsx": "uncategorized",
-    "src/services/ctxlabelandthreadcoordinator.tsx": "uncategorized",
-    "src/header.tsx": "uncategorized",
-    "src/headermenu_settings.tsx": "uncategorized",
-    "src/labelssidepanel.tsx": "uncategorized",
-    "src/threaddetail.tsx": "uncategorized",
-    "src/threadlist.tsx": "uncategorized"
+    "src/services/gauthapi.ts": "uncategorized",
+    "src/headermenu_settings.tsx": "uncategorized"
   },
   "auto_sync": true
 }

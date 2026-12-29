@@ -1,5 +1,5 @@
 import { getFromSessionStorage, saveToSessionStorage } from "../helpers/browserStorage";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { loadScript } from "../helpers/loadScript";
 import { gApiFetchJson } from "./gMailApi";
 import type { oauth2_v2 } from "googleapis"; //be SUPER CAREFUL to import only types ... without "type" it could severly expand the runtime bundle size!!
@@ -60,6 +60,7 @@ const hasTokenAndNotExpired = (user: AuthedUser | null) =>
  * gMailApi passes refreshToken=true to force a single token refresh attempt upon 401 Unauthorized error
 */
 export const getAuthedUser = async (forceTokenRefresh: boolean = false): Promise<AuthedUser> => {
+    if (signInMutex) return signInMutex;
     if (!forceTokenRefresh && hasTokenAndNotExpired(authedUser ??= getFromSessionStorage<AuthedUser>(AUTHED_USER_STORAGE_KEY))) return authedUser!;
     return doOAuth(); // Try to sign in
 };
@@ -82,11 +83,29 @@ declare global {
 
 let signInMutex: Promise<AuthedUser> | null = null; // queues multiple APIs calls that fire during initial startup behind the first one
 let silentAuthRefreshTime: number | null = null;
+let waitingForAuthPopup = false;
+const authPopupListeners = new Set<() => void>();
+
+export function useWaitingForAuthPopup() {
+    return useSyncExternalStore(
+        (listener) => {
+            authPopupListeners.add(listener);
+            return () => { authPopupListeners.delete(listener); };
+        },
+        () => waitingForAuthPopup,
+    );
+}
+
+const setWaitingForAuthPopup = (waiting: boolean) => {
+    waitingForAuthPopup = waiting;
+    authPopupListeners.forEach(listener => listener());
+};
 
 const doOAuth = async (): Promise<AuthedUser> => {
 
     return signInMutex ??= (async () => {
 
+        clearScheduledRefresh();
         setAuthedUser(); //clear any prior user state
 
         if (!import.meta.env.PUBLIC_GOOGLE_CLIENT_ID) {
@@ -108,7 +127,13 @@ const doOAuth = async (): Promise<AuthedUser> => {
         }
 
         // this getToken call is what actually pops up the Google "choose account" OAuth dialog and returns with a Gmail access TOKEN
-        const tokenResponse = await requestToken("interactive");
+        let tokenResponse: google.accounts.oauth2.TokenResponse;
+        setWaitingForAuthPopup(true);
+        try {
+            tokenResponse = await requestToken("interactive");
+        } finally {
+            setWaitingForAuthPopup(false);
+        }
 
         // then we fetch the user profile info (i.e. display name, avatar picture, etc)
         const userInfo = await gApiFetchJson<GUserInfo>('https://openidconnect.googleapis.com/v1/userinfo', "GET", undefined, tokenResponse.access_token);
@@ -117,7 +142,7 @@ const doOAuth = async (): Promise<AuthedUser> => {
         scheduleSilentRefresh();
 
         return authedUser!;
-    })();
+    })().finally(() => { signInMutex = null; });
 
 };
 

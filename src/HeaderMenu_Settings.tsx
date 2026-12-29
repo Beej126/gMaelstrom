@@ -19,6 +19,7 @@ import SettingsIcon from '@mui/icons-material/Settings';
 import { useSettings } from './services/ctxSettings';
 import { toast } from 'react-toastify';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
+import { getAuthedUser } from './services/gAuthApi';
 
 
 const SettingsMenu: React.FC = _ => {
@@ -42,6 +43,14 @@ const SettingsMenu: React.FC = _ => {
   const onToggleDarkMode = () => {
     settings.toggleDarkMode();
     onClose();
+  };
+
+  const onAuthTest = () => {
+    onClose();
+    void getAuthedUser(true).then(
+      () => toast.success('Google sign-in succeeded.'),
+      () => toast.error('Google sign-in failed or was cancelled.'),
+    );
   };
 
   // const onUnignoreAllWarnings = () => {
@@ -141,6 +150,7 @@ const SettingsMenu: React.FC = _ => {
         <ListItemText>Un-Ignore All Warnings</ListItemText>
       </MenuItem> */}
 
+          <MenuItem onClick={onAuthTest}>Auth Test</MenuItem>
           <MenuItem onClick={() => toast.info("fresh toast!")}>Toast Test</MenuItem>
         </MenuList>
       </Paper>
