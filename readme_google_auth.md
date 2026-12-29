@@ -25,6 +25,11 @@ Your personal Google Authentication requires one time setup:
    1. select **gmail api** 
    1. and select it again on the next page
    1. <kbd>Enable</kbd> button
+1. Enable the **Google Calendar API** for the same project as your OAuth client: https://console.cloud.google.com/apis/library/calendar-json.googleapis.com
+   1. Confirm the project selected at the top is your gMaelstrom project.
+   1. Click <kbd>Enable</kbd> (if it is already enabled, the page will offer <kbd>Manage</kbd> instead).
+   1. In [Google Auth scopes](https://console.cloud.google.com/auth/scopes), add `https://www.googleapis.com/auth/calendar.events.readonly`. Calendar access is requested as part of Google sign-in.
+   1. If Calendar reports that the API is disabled, follow the link in the error and check the project number. If you just enabled it, wait a few minutes for Google's systems to update, then use the Calendar panel's refresh button.
 1. <kbd>Create OAuth client</kbd> button: https://console.cloud.google.com/auth/clients/create
    1. Application type: **Web application**
    1. Name: **gMaelstrom**

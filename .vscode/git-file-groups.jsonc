@@ -3,9 +3,12 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
+    "src/calendarsidepanel.tsx": "uncategorized",
+    "src/services/gcalapi.tsx": "uncategorized",
     "src/app.tsx": "uncategorized",
-    "src/services/gauthapi.ts": "uncategorized",
-    "src/headermenu_settings.tsx": "uncategorized"
+    "src/header.tsx": "uncategorized",
+    "readme_google_auth.md": "uncategorized",
+    "src/services/gauthapi.ts": "uncategorized"
   },
   "auto_sync": true
 }

@@ -40,7 +40,10 @@ export type AuthedUser = GUserInfo & {
     accessToken: string; //used for all api calls' bearer token
     initials: string; //as alternative when avatar is blank
     expiresAt?: number; // epoch ms when access token expires
+    scopes?: string[];
 };
+
+export const CALENDAR_READ_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';
 
 let authedUser: AuthedUser | null = null;
 const AUTHED_USER_STORAGE_KEY = "authedUser";
@@ -63,6 +66,14 @@ export const getAuthedUser = async (forceTokenRefresh: boolean = false): Promise
     if (signInMutex) return signInMutex;
     if (!forceTokenRefresh && hasTokenAndNotExpired(authedUser ??= getFromSessionStorage<AuthedUser>(AUTHED_USER_STORAGE_KEY))) return authedUser!;
     return doOAuth(); // Try to sign in
+};
+
+// Sessions created before Calendar was added need a fresh token with the new scope.
+export const getCalendarAuthedUser = async (): Promise<AuthedUser> => {
+    let user = await getAuthedUser();
+    if (!user.scopes?.includes(CALENDAR_READ_SCOPE)) user = await getAuthedUser(true);
+    if (!user.scopes?.includes(CALENDAR_READ_SCOPE)) throw new Error('Google Calendar access was not granted.');
+    return user;
 };
 
 
@@ -159,10 +170,11 @@ const requestToken = (interactive: "interactive" | "silent" = "silent") => new P
         scope: [
             'https://www.googleapis.com/auth/gmail.readonly',
             'https://www.googleapis.com/auth/gmail.modify',
+            CALENDAR_READ_SCOPE,
             'profile',
             'email'
         ].join(' '),
-        callback: (tr: google.accounts.oauth2.TokenResponse) => resolve(tr),
+        callback: (tr: google.accounts.oauth2.TokenResponse) => tr.error ? reject(new Error(tr.error_description || tr.error)) : resolve(tr),
         error_callback: (err: google.accounts.oauth2.ClientConfigError) => reject(new Error(err.type))
     }).requestAccessToken(interactive === "interactive" ? undefined : { prompt: 'none' });
 });
@@ -212,6 +224,7 @@ const setAuthedUser = (tokenResponse?: google.accounts.oauth2.TokenResponse, use
     if (tokenResponse) {
         authedUser.authFailed = false;
         authedUser.accessToken = tokenResponse?.access_token ?? "";
+        authedUser.scopes = tokenResponse.scope?.split(' ') ?? [];
         authedUser.expiresAt = typeof tokenResponse?.expires_in === 'number' ? Date.now() + (tokenResponse.expires_in * 1000) : undefined;
     }
 

@@ -9,6 +9,7 @@ import {
 import { styled, alpha } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import CreateIcon from '@mui/icons-material/Create';
 import GMaelstromIcon from './AppLogoSvg';
 import { toast } from 'react-toastify';
@@ -52,7 +53,7 @@ const SearchInput = styled(InputBase)(({ theme }) => ({
   },
 }));
 
-const Header: React.FC = () => {
+const Header: React.FC<{ calendarOpen: boolean; onToggleCalendar: () => void }> = ({ calendarOpen, onToggleCalendar }) => {
   const cache = useDataCache();
   const navigate = useNavigate();
   const threadRouteMatch = useMatch('/thread/:threadId');
@@ -230,6 +231,9 @@ const Header: React.FC = () => {
       </Search>
     </Box>
 
+    <IconButton size="large" onClick={onToggleCalendar} aria-label={calendarOpen ? 'Hide calendar' : 'Show calendar'} aria-expanded={calendarOpen} title={calendarOpen ? 'Hide calendar' : 'Show calendar'}>
+      <CalendarMonthIcon />
+    </IconButton>
     <IconButton sx={{ mx: -0.75 }} size="large" component="a" href="https://github.com/Beej126/gMaelstrom#readme" target="_blank" rel="noopener noreferrer" title="Help">
       <HelpOutlineIcon />
     </IconButton>

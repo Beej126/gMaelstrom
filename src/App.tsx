@@ -9,8 +9,11 @@ import ThreadList from './ThreadList';
 import ThreadDetail from './ThreadDetail';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import { useWaitingForAuthPopup } from './services/gAuthApi';
+import CalendarSidePanel from './CalendarSidePanel';
+import { useLocalStorageState } from './helpers/useStorageState';
 
 const App: React.FC = () => {
+  const [calendarOpen, setCalendarOpen] = useLocalStorageState<boolean>('calendarPanelOpen', false);
   const { checkedRowIds, movingSelectedThreads, trashingSelectedThreads } = useDataCache();
   const waitingForAuthPopup = useWaitingForAuthPopup();
   const hasSelectedThreads = checkedRowIds.type === 'include' && checkedRowIds.ids.size > 0;
@@ -55,7 +58,7 @@ const App: React.FC = () => {
         <Toolbar 
           disableGutters // removes the default left/right inset
           sx={{ px: 1.5 }} >
-          <Header />
+          <Header calendarOpen={calendarOpen} onToggleCalendar={() => setCalendarOpen(!calendarOpen)} />
         </Toolbar>
 
         <Box sx={{
@@ -80,6 +83,8 @@ const App: React.FC = () => {
             </Routes>
 
           </Box>
+
+          <CalendarSidePanel open={calendarOpen} onClose={() => setCalendarOpen(false)} />
 
         </Box>
 
