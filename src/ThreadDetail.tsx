@@ -27,7 +27,7 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import AttachmentViewer, { getAttachmentPreviewKind } from './AttachmentViewer';
 import styles from './ThreadDetail.module.scss';
-import { useDataCache } from './services/ctxDataCache';
+import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import {
   Attachment,
   extractHtmlContent,

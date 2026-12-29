@@ -4,7 +4,7 @@ import App from './App';
 import { ToastContainer, Bounce } from 'react-toastify';
 import { ThemeProvider } from './services/ctxTheme';
 import { SettingsProvider } from './services/ctxSettings';
-import { DataCacheProviderComponent } from './services/ctxDataCache';
+import { DataCacheProviderComponent } from './services/ctxLabelAndThreadCoordinator';
 import 'react-toastify/dist/ReactToastify.css';
 
 const rootEl = document.getElementById('root');

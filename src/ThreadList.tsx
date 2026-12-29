@@ -8,7 +8,7 @@ import AttachFileIcon from '@mui/icons-material/AttachFile';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import CompareArrows from '@mui/icons-material/CompareArrows';
 import SubdirectoryArrowRightIcon from '@mui/icons-material/SubdirectoryArrowRight';
-import { useDataCache } from './services/ctxDataCache';
+import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import { getHeaderValue, getSubject, getDate } from './helpers/emailParser';
 import useMuiGridHelpers from './helpers/useMuiGridHelpers';
 import { GThreadHeader } from './services/gMailApi';

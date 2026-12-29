@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getSelectedThreadReadAction } from '../src/helpers/selectedThreadReadAction.ts';
+import { getSelectedThreadReadAction } from '../src/services/threads/threadListHelpers.ts';
 
 test('the action changes the majority of selected threads', () => {
   assert.equal(getSelectedThreadReadAction([true, true, false]), true);

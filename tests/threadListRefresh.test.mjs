@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reconcileThreadList } from '../src/helpers/threadListRefresh.ts';
+import { reconcileThreadList } from '../src/services/threads/threadListHelpers.ts';
 
 test('stale list responses do not restore a pending or newly trashed thread', () => {
   const suppressed = new Map([['removed', 'pending']]);

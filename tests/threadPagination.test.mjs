@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getThreadResultCount, updateThreadPageCache, updateThreadPageTokens } from '../src/helpers/threadPagination.ts';
+import { getThreadResultCount, updateThreadPageCache, updateThreadPageTokens } from '../src/services/threads/threadListHelpers.ts';
 
 test('next-page tokens advance the list and terminate without reusing the first page', () => {
   let tokens = updateThreadPageTokens([null], 0, 'page-2', true);

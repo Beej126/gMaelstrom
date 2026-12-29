@@ -7,7 +7,7 @@ import LabelsSidePanel from './LabelsSidePanel';
 import { AuthFailed } from './AuthFailed';
 import ThreadList from './ThreadList';
 import ThreadDetail from './ThreadDetail';
-import { useDataCache } from './services/ctxDataCache';
+import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 
 const App: React.FC = () => {
   const { checkedRowIds, movingSelectedThreads, trashingSelectedThreads } = useDataCache();

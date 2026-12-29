@@ -18,7 +18,7 @@ import MarkEmailUnreadIcon from '@mui/icons-material/MarkEmailUnread';
 import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
-import { useDataCache } from './services/ctxDataCache';
+import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import { useMatch, useNavigate } from 'react-router-dom';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
 import { markApiThreadAsRead } from './services/gMailApi';

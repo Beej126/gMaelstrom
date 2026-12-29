@@ -18,7 +18,7 @@ import LightModeIcon from '@mui/icons-material/LightMode';
 import SettingsIcon from '@mui/icons-material/Settings';
 import { useSettings } from './services/ctxSettings';
 import { toast } from 'react-toastify';
-import { useDataCache } from './services/ctxDataCache';
+import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 
 
 const SettingsMenu: React.FC = _ => {

@@ -12,7 +12,7 @@ import {
   InputBase,
   Skeleton,
 } from '@mui/material';
-import { useDataCache } from './services/ctxDataCache';
+import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import { useResizableWidth } from './helpers/useResizableWidth';
 import DragIndicatorIcon from '@mui/icons-material/DragIndicator';
 import CheckIcon from '@mui/icons-material/Check';
