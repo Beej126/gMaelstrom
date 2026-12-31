@@ -104,7 +104,8 @@ const LabelsSidePanel: React.FC = () => {
         position: 'relative',
         display: 'flex', flexDirection: 'column',
         height: '100%', minHeight: 0,
-        width: width, minWidth: width, flexShrink: 0, zIndex: 1
+        width: width, minWidth: width, flexShrink: 0, zIndex: 1,
+        boxSizing: 'border-box', paddingRight: '3px'
       }}>
 
 

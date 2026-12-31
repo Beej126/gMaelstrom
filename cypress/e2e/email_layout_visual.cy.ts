@@ -47,9 +47,9 @@ describe('email layout visual comparison', { baseUrl: null }, () => {
         }
       });
     });
-    cy.get('#app-text').should('have.css', 'color', 'rgb(238, 238, 238)');
+    cy.get('#app-text').should('have.css', 'color', 'rgb(224, 224, 224)');
     cy.get('#isolated').shadow().find('div').should('have.css', 'color', 'rgb(0, 0, 0)');
-    cy.get('#digest').shadow().find('a').first().should('have.css', 'color', 'rgb(238, 238, 238)');
+    cy.get('#digest').shadow().find('a').first().should('have.css', 'color', 'rgb(224, 224, 224)');
     cy.get('#digest').shadow().find('a').last().should('have.css', 'color', 'rgb(66, 165, 245)');
     cy.get('#ordinary').shadow().find('a').should('have.css', 'color', 'rgb(66, 165, 245)');
     cy.get('#image-dark').shadow().find('img').should('have.css', 'mix-blend-mode', 'normal');
@@ -81,7 +81,11 @@ describe('email layout visual comparison', { baseUrl: null }, () => {
       const html = `<a id="button" style="display:block;background-color:#1b8751;color:#fff;padding:8px 16px;border-radius:40px;text-align:center">View post</a>
         <div id="low-contrast" style="background-color:#1b8751;color:#258d58">Low contrast</div>
         <div id="neutral" style="background-color:#fff;color:#000">Neutral surface</div>
-        <div id="transparent" style="background-color:rgba(27,135,81,0.5);color:#fff">Transparent fill</div>`;
+        <div id="transparent" style="background-color:rgba(27,135,81,0.5);color:#fff">Transparent fill</div>
+        <table><tr><td style="background-color:#d93900;color:#fff"><a id="nested-button" href="#" style="color:#fff"><span style="color:#fff">View More Posts</span></a></td></tr></table>
+        <table><tr><td style="background-color:#d93900;color:#fff"><a id="inherited-button" href="#">Continue</a></td></tr></table>
+        <a id="ordinary-link" href="#">Ordinary link</a>`;
+      doc.querySelector('#dark').style.setProperty('--email-link-color', 'rgb(66, 165, 245)');
       renderEmailHtml(doc.querySelector('#dark'), processEmailContentForDarkMode(html, true), true);
       renderEmailHtml(doc.querySelector('#rendered'), processEmailContentForDarkMode(html, false), false);
     });
@@ -89,16 +93,81 @@ describe('email layout visual comparison', { baseUrl: null }, () => {
     cy.get('#dark').shadow().find('#button').should('have.css', 'color', 'rgb(255, 255, 255)');
     cy.get('#dark').shadow().find('#low-contrast').should('have.css', 'background-color', 'rgba(0, 0, 0, 0)');
     cy.get('#dark').shadow().find('#neutral').should('have.css', 'background-color', 'rgb(41, 41, 41)');
-    cy.get('#dark').shadow().find('#neutral').should('have.css', 'color', 'rgb(238, 238, 238)');
+    cy.get('#dark').shadow().find('#neutral').should('have.css', 'color', 'rgb(224, 224, 224)');
     cy.get('#dark').shadow().find('#transparent').should('have.css', 'background-color', 'rgba(0, 0, 0, 0)');
+    cy.get('#dark').shadow().find('#nested-button').should('have.css', 'color', 'rgb(255, 255, 255)');
+    cy.get('#dark').shadow().find('#nested-button span').should('have.css', 'color', 'rgb(255, 255, 255)');
+    cy.get('#dark').shadow().find('#inherited-button').should('have.css', 'color', 'rgb(255, 255, 255)');
+    cy.get('#dark').shadow().find('#ordinary-link').should('have.css', 'color', 'rgb(66, 165, 245)');
     cy.get('#rendered').shadow().find('#button').should('have.css', 'background-color', 'rgb(27, 135, 81)');
     cy.screenshot('email-button-contrast', { capture: 'viewport' });
+  });
+
+  it('preserves a nested orange button while leaving ordinary low-contrast text alone', () => {
+    cy.visit('cypress/fixtures/email-layout.html');
+    cy.document().then(doc => {
+      const html = `<table id="button-table" bgcolor="#F36C0D" style="background-color:#F36C0D"><tr><td id="button-cell" bgcolor="#F36C0D" style="background-color:#F36C0D;border:1px solid #F36C0D"><div style="background-color:#F36C0D"><a id="kaiser-button" href="#" style="color:#fff;padding:12px 15px;display:block">View message</a></div></td></tr></table>
+        <div id="ordinary-orange" style="background-color:#F36C0D;color:#fff">Ordinary text</div>
+        <div id="poor-button" style="background-color:#ffff00"><a href="#" style="color:#fff;padding:12px;display:block">Poor contrast</a></div>
+        <div id="mixed-content" style="background-color:#F36C0D">Other content <a href="#" style="color:#fff;padding:12px;display:block">Button</a></div>`;
+      renderEmailHtml(doc.querySelector('#dark'), processEmailContentForDarkMode(html, true), true);
+    });
+    cy.get('#dark').shadow().find('#button-table').should('have.css', 'background-color', 'rgb(243, 108, 13)');
+    cy.get('#dark').shadow().find('#button-cell').should('have.css', 'background-color', 'rgb(243, 108, 13)');
+    cy.get('#dark').shadow().find('#kaiser-button').should('have.css', 'color', 'rgb(255, 255, 255)');
+    for (const id of ['#ordinary-orange', '#poor-button', '#mixed-content']) {
+      cy.get('#dark').shadow().find(id).should('have.css', 'background-color', 'rgba(0, 0, 0, 0)');
+    }
+    cy.screenshot('email-nested-button', { capture: 'viewport' });
+  });
+
+  it('keeps sender-styled dark headlines neutral while ordinary links stay blue', () => {
+    cy.visit('cypress/fixtures/email-layout.html');
+    cy.document().then(doc => {
+      const html = `<p>Additional unlinked explanatory text keeps this example from triggering the separate digest-wide link-density behavior. It should remain readable in either theme.</p>
+        <a id="headline" href="#" style="color:#1c1c1c;font-weight:bold">A linked headline</a>
+        <a id="nested-headline" href="#"><span style="color:rgb(30,30,30)">A nested headline</span></a>
+        <a id="explicit-blue" href="#" style="color:#0066cc">Read More</a>
+        <a id="ordinary" href="#">Ordinary link</a>`;
+      for (const [selector, dark] of [['#dark', true], ['#rendered', false]] as const) {
+        const host = doc.querySelector<HTMLElement>(selector)!;
+        host.style.setProperty('--email-link-color', 'rgb(66, 165, 245)');
+        renderEmailHtml(host, processEmailContentForDarkMode(html, dark), dark);
+      }
+    });
+    cy.get('#dark').shadow().find('#headline').should('have.css', 'color', 'rgb(224, 224, 224)');
+    cy.get('#dark').shadow().find('#nested-headline span').should('have.css', 'color', 'rgb(224, 224, 224)');
+    cy.get('#dark').shadow().find('#explicit-blue').should('have.css', 'color', 'rgb(69, 144, 218)');
+    cy.get('#dark').shadow().find('#ordinary').should('have.css', 'color', 'rgb(66, 165, 245)');
+    cy.get('#rendered').shadow().find('#headline').should('have.css', 'color', 'rgb(28, 28, 28)');
+    cy.screenshot('email-neutral-headlines', { capture: 'viewport' });
+  });
+
+  it('keeps readable sender colors and lightens dark colors for dark surfaces', () => {
+    cy.visit('cypress/fixtures/email-layout.html');
+    cy.document().then(doc => {
+      const html = `<style>.sheet-accent { color: #ff5555 !important; } .sheet-neutral { color: #111; }</style>
+        <div id="bright" style="color:#ff5555">Already readable red</div>
+        <div id="dark-blue" style="color:#0066cc">Blue needs more contrast</div>
+        <div id="neutral-text" style="color:#111">Neutral text</div>
+        <div class="sheet-accent" id="sheet-accent">Stylesheet accent</div>
+        <div class="sheet-neutral" id="sheet-neutral">Stylesheet neutral</div>`;
+      renderEmailHtml(doc.querySelector('#dark'), processEmailContentForDarkMode(html, true), true);
+      renderEmailHtml(doc.querySelector('#rendered'), processEmailContentForDarkMode(html, false), false);
+    });
+    cy.get('#dark').shadow().find('#bright').should('have.css', 'color', 'rgb(255, 85, 85)');
+    cy.get('#dark').shadow().find('#dark-blue').should('have.css', 'color', 'rgb(69, 144, 218)');
+    cy.get('#dark').shadow().find('#neutral-text').should('have.css', 'color', 'rgb(224, 224, 224)');
+    cy.get('#dark').shadow().find('#sheet-accent').should('have.css', 'color', 'rgb(255, 85, 85)');
+    cy.get('#dark').shadow().find('#sheet-neutral').should('have.css', 'color', 'rgb(224, 224, 224)');
+    cy.get('#rendered').shadow().find('#dark-blue').should('have.css', 'color', 'rgb(0, 102, 204)');
+    cy.screenshot('email-colored-text', { capture: 'viewport' });
   });
 
   it('preserves icon colors in dark and light mode', () => {
     cy.visit('cypress/fixtures/email-layout.html');
     cy.document().then(doc => {
-      const image = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2232%22%20height=%2232%22%3E%3Cpath%20fill=%22%231c304b%22%20d=%22M2%202h28v28H2z%22/%3E%3C/svg%3E';
+      const image = 'data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20width=%2232%22%20height=%2232%22%3E%3Cpath%20fill=%22%231c304b%22%20d=%22M0%200h32v32H0z%22/%3E%3C/svg%3E';
       const html = `<img alt="Reaction icon" width="32" height="32" src="${image}"><img class="content-icon" alt="Large Expense" width="46" height="46" src="${image}"><img alt="Subreddit Icon" width="32" height="32" src="${image}">`;
       renderEmailHtml(doc.querySelector('#dark'), html, true);
       renderEmailHtml(doc.querySelector('#rendered'), html, false);
@@ -111,6 +180,31 @@ describe('email layout visual comparison', { baseUrl: null }, () => {
       });
     }
     cy.screenshot('email-icon-colors', { capture: 'viewport' });
+  });
+
+  it('brightens dark transparent artwork at any size while preserving other images', () => {
+    cy.viewport(1200, 700);
+    cy.visit('cypress/fixtures/email-layout.html');
+    cy.document().then(doc => {
+      const svg = (body: string, width: number, height: number) =>
+        `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${body}</svg>`)}`;
+      const icon = svg('<path stroke="#20334b" stroke-width="4" fill="none" d="M4 8h24v16H4z"/>', 32, 32);
+      const title = svg('<path fill="#000" d="M20 20h900v60H20z"/>', 960, 100);
+      const logo = svg('<circle fill="#dc1a26" cx="16" cy="16" r="12"/>', 32, 32);
+      const photo = svg('<rect fill="#191919" width="32" height="32"/>', 32, 32);
+      const html = `<img id="outline" src="${icon}"><img id="headline" src="${title}" style="width:300px"><img id="logo" src="${logo}"><img id="photo" src="${photo}"><div style="background:white"><img id="light-background" src="${icon}"></div>`;
+      renderEmailHtml(doc.querySelector('#dark'), html, true);
+      renderEmailHtml(doc.querySelector('#rendered'), html, false);
+    });
+    cy.get('#dark').shadow().find('#outline').should('have.attr', 'data-email-dark-image');
+    cy.get('#dark').shadow().find('#headline').should('have.attr', 'data-email-dark-image');
+    cy.get('#dark').shadow().find('#headline').should('have.css', 'filter', 'invert(1) hue-rotate(180deg) brightness(0.88)');
+    for (const id of ['#logo', '#photo', '#light-background']) {
+      cy.get('#dark').shadow().find(id).should('not.have.attr', 'data-email-dark-image');
+      cy.get('#dark').shadow().find(id).should('have.css', 'filter', 'none');
+    }
+    cy.get('#rendered').shadow().find('#outline').should('not.have.attr', 'data-email-dark-image');
+    cy.screenshot('email-image-contrast', { capture: 'viewport' });
   });
 
   it('retains post images through email processing', () => {

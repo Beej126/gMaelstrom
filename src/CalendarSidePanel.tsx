@@ -346,7 +346,7 @@ export default function CalendarSidePanel({ open, onClose, emailDraft, onCancelE
     transition: 'width 220ms ease', '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
   }}>
     <Box sx={{ width: 320, height: '100%', borderLeft: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column' }}>
-      <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pt: 0.5 }}>
+      <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pl: 0, pt: 0.5 }}>
         <IconButton size="small" aria-label="New calendar event" title="New calendar event" onClick={() => { onCancelEmailDraft(); setCreatingFromEmail(false); setCreatingEvent(true); }}><AddIcon /></IconButton>
         <Button variant="outlined" size="small" title="Go to today" onClick={() => { const today = dayStart(new Date()); setSelected(today); setMonth(today); setScrollRequest(today); }}>Today</Button>
         <IconButton size="small" aria-label="Refresh calendar" title="Refresh calendar" onClick={() => setRefreshVersion(version => version + 1)} disabled={loading}><RefreshIcon /></IconButton>
@@ -356,7 +356,7 @@ export default function CalendarSidePanel({ open, onClose, emailDraft, onCancelE
         {emailDraft.title === null ? 'Loading email…' : 'Click a day for this event.'}
       </Alert>}
       {((creatingEvent && open) || (creatingFromEmail && emailDraft && open)) && <NewEventDialog date={selected} emailDraft={creatingFromEmail ? emailDraft : null} onClose={() => { setCreatingEvent(false); setCreatingFromEmail(false); if (creatingFromEmail) onCancelEmailDraft(); }} onSaved={date => { setCreatingEvent(false); setCreatingFromEmail(false); onCancelEmailDraft(); setSelected(dayStart(date)); setMonth(dayStart(date)); setScrollRequest(dayStart(date)); setRefreshVersion(version => version + 1); }} />}
-      <Box sx={{ px: 2, flexShrink: 0 }}>
+      <Box sx={{ px: 2, pl: 1, flexShrink: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <IconButton aria-label="Previous month" title="Previous month" onClick={() => navigateMonth(-1)}><ChevronLeftIcon /></IconButton>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -399,7 +399,7 @@ export default function CalendarSidePanel({ open, onClose, emailDraft, onCancelE
           })}
         </Box>
       </Box>
-      <Box ref={agendaRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, pb: 2 }}>
+      <Box ref={agendaRef} sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: 2, pl: 1, pb: 2 }}>
         {error && <Alert severity="error" sx={{ my: 2, fontSize: '0.8125rem' }}>{error}</Alert>}
         {loading && <Box sx={{ py: 2 }}><CircularProgress size={24} aria-label="Loading calendar" /></Box>}
         {!loading && !error && <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>

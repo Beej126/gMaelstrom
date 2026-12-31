@@ -1,3 +1,5 @@
+import { improveDarkEmailImages } from './darkEmailImages';
+
 // A message can contain broad selectors (for example, `div` or `td`). Keep
 // those rules inside the message instead of letting them restyle the app.
 export function renderEmailHtml(host: HTMLElement, html: string, isDarkMode = false): void {
@@ -6,13 +8,16 @@ export function renderEmailHtml(host: HTMLElement, html: string, isDarkMode = fa
   style.textContent = `
     img { max-width: 100%; }
     img[data-email-fixed-small-image] { max-width: none; }
+    img[data-email-dark-image] { filter: invert(1) hue-rotate(180deg) brightness(0.88) !important; }
     ${isDarkMode ? 'img { mix-blend-mode: normal !important; }' : ''}
     a { color: var(--email-link-color, inherit); }
-    a[data-email-muted-link] { color: inherit; }
-    a[data-email-muted-link]:hover, a[data-email-muted-link]:focus-visible {
-      color: var(--email-link-color, inherit);
+    a[data-email-muted-link], a[data-email-neutral-link], a[data-email-colored-surface-link] { color: inherit; }
+    a[data-email-muted-link]:hover, a[data-email-muted-link]:focus-visible,
+    a[data-email-neutral-link]:hover, a[data-email-neutral-link]:focus-visible {
+      color: inherit;
       text-decoration: underline;
     }
+    a[data-email-colored-surface-link]:hover, a[data-email-colored-surface-link]:focus-visible { color: inherit; }
   `;
   const content = document.createElement('div');
   content.innerHTML = html;
@@ -50,4 +55,5 @@ export function renderEmailHtml(host: HTMLElement, html: string, isDarkMode = fa
     }
   }
   root.replaceChildren(style, content);
+  if (isDarkMode) improveDarkEmailImages(root);
 }

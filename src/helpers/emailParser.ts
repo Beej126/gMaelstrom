@@ -1,4 +1,4 @@
-import { darkEmailSurfaceColor, hasReadableEmailColorPair } from './darkEmailSurfaceColor';
+import { adaptEmailTextColor, darkEmailSurfaceColor, hasReadableEmailColorPair, isDarkNeutralEmailColor } from './darkEmailSurfaceColor';
 import { GMessage } from "../services/gMailApi";
 import type { gmail_v1 } from "googleapis"; //be SUPER CAREFUL to import only types ... without "type" it could severly expand the runtime bundle size!!
 
@@ -243,8 +243,40 @@ export const sanitizeHtmlContent = (html: string): string => {
   return sanitized;
 };
 
+// Some email buttons put their fill on a table cell and their text color on
+// a nested link. Require an isolated, padded block link with an explicit color
+// before using the lower contrast threshold reserved for buttons.
+const hasExplicitButtonOnBackground = (node: HTMLElement, background: string): boolean => {
+  if (!background || !['A', 'DIV', 'TD', 'TABLE'].includes(node.tagName)) return false;
+  const normalize = (text: string | null): string => (text || '').replace(/\s+/g, ' ').trim();
+  const nodeText = normalize(node.textContent);
+  if (!nodeText) return false;
+  const links = node.tagName === 'A' ? [node as HTMLAnchorElement] : Array.from(node.querySelectorAll<HTMLAnchorElement>('a[href]'));
+  return links.some(link => {
+    if (!link.hasAttribute('href') || normalize(link.textContent) !== nodeText) return false;
+    if (!['block', 'inline-block'].includes(link.style.display)) return false;
+    const padding = [link.style.paddingTop, link.style.paddingRight, link.style.paddingBottom, link.style.paddingLeft];
+    if (!padding.some(value => parseFloat(value) > 0)) return false;
+    if (!hasReadableEmailColorPair(link.style.color || link.getAttribute('color') || '', background, 3)) return false;
+
+    // An intervening different fill changes the actual background behind the link.
+    const probe = document.createElement('span');
+    probe.style.color = background;
+    const normalizedBackground = probe.style.color;
+    for (let parent = link.parentElement; parent && parent !== node; parent = parent.parentElement) {
+      const fill = parent.style.backgroundColor || parent.getAttribute('bgcolor') || '';
+      if (fill && fill !== 'transparent') {
+        probe.style.color = '';
+        probe.style.color = fill;
+        if (!probe.style.color || probe.style.color !== normalizedBackground) return false;
+      }
+    }
+    return true;
+  });
+};
+
 // Process email content for dark mode compatibility
-export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: boolean): string => {
+export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: boolean, darkBackground = '#262626'): string => {
   if (!isDarkMode || !htmlContent) return htmlContent;
   
   // Create a temporary DOM element to manipulate the HTML
@@ -252,14 +284,34 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
   // Parse in an inert document so requests begin only in the displayed message.
   const tempDiv = document.implementation.createHTMLDocument('').createElement('div');
   tempDiv.innerHTML = htmlContent;
+
+  // Record explicit sender colors before converting them. A linked headline
+  // styled as ordinary dark text should inherit the dark-mode text color;
+  // links explicitly styled blue and links without a sender color stay blue.
+  tempDiv.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(link => {
+    const styledText = [link, ...Array.from(link.querySelectorAll<HTMLElement>('*'))]
+      .filter(element => !!element.textContent?.trim())
+      .map(element => element.style.color || element.getAttribute('color') || '')
+      .filter(Boolean);
+    if (styledText.length > 0 && styledText.every(isDarkNeutralEmailColor)) {
+      link.setAttribute('data-email-neutral-link', '');
+    }
+  });
   
   // Process all elements to remove color styling
-  const processNode = (node: HTMLElement) => {
+  const processNode = (node: HTMLElement, inheritedColoredBackground = '', inheritedContrast = 4.5, inheritedSurface = darkBackground) => {
+    let childColoredBackground = inheritedColoredBackground;
+    let childContrast = inheritedContrast;
+    let childSurface = inheritedSurface;
     // Remove inline color styles
     if (node.style) {
       const originalBackground = node.style.backgroundColor || node.getAttribute('bgcolor') || '';
       const originalColor = node.style.color || node.getAttribute('color') || '';
       const preservePair = node.tagName !== 'IMG' && hasReadableEmailColorPair(originalColor, originalBackground);
+      const preserveButtonFill = !preservePair && node.tagName !== 'IMG' &&
+        hasExplicitButtonOnBackground(node, originalBackground);
+      const preserveInheritedColor = !!inheritedColoredBackground && !!originalColor &&
+        hasReadableEmailColorPair(originalColor, inheritedColoredBackground, inheritedContrast);
       const background = node.tagName === 'IMG' ? '' : darkEmailSurfaceColor(originalBackground);
       const backgroundPriority = node.style.getPropertyPriority('background-color');
       const colorPriority = node.style.getPropertyPriority('color');
@@ -269,8 +321,27 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
       if (preservePair) {
         node.style.setProperty('background-color', originalBackground, backgroundPriority);
         node.style.setProperty('color', originalColor, colorPriority);
+        childColoredBackground = originalBackground;
+        childContrast = 4.5;
+        childSurface = originalBackground;
+      } else if (preserveButtonFill) {
+        node.style.setProperty('background-color', originalBackground, backgroundPriority);
+        childColoredBackground = originalBackground;
+        childContrast = 3;
+        childSurface = originalBackground;
       } else if (background) {
         node.style.setProperty('background-color', background, backgroundPriority);
+        childColoredBackground = '';
+        childSurface = background;
+      } else if (preserveInheritedColor) {
+        node.style.setProperty('color', originalColor, colorPriority);
+      }
+      if (!preservePair && !preserveInheritedColor) {
+        const adaptedColor = adaptEmailTextColor(originalColor, childSurface);
+        if (adaptedColor) node.style.setProperty('color', adaptedColor, colorPriority);
+      }
+      if (node.tagName === 'A' && childColoredBackground) {
+        node.setAttribute('data-email-colored-surface-link', '');
       }
     }
     
@@ -279,15 +350,25 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
     node.removeAttribute('color');
     
     // Process all child elements recursively
-    Array.from(node.children).forEach(child => processNode(child as HTMLElement));
+    Array.from(node.children).forEach(child => processNode(child as HTMLElement, childColoredBackground, childContrast, childSurface));
   };
   
   Array.from(tempDiv.children).forEach(node => processNode(node as HTMLElement));
   
-  // Remove any <style> tags that might contain color definitions
+  // Adapt colored stylesheet text against the default dark surface. Rules do
+  // not expose their eventual background here, so neutral and unsupported
+  // colors continue to inherit the message's default text color.
   const styleTags = tempDiv.querySelectorAll('style');
   styleTags.forEach(styleTag => {
-    styleTag.textContent = styleTag.textContent?.replace(/(^|[;{])\s*(?:color|background(?:-color)?)\s*:[^;}]*;?/gi, '$1') ?? null;
+    styleTag.textContent = styleTag.textContent?.replace(
+      /(^|[;{])\s*(color|background(?:-color)?)\s*:\s*([^;}]*);?/gi,
+      (_match, prefix: string, property: string, value: string) => {
+        if (property.toLowerCase() !== 'color') return prefix;
+        const important = /\s*!important\s*$/i.test(value);
+        const color = adaptEmailTextColor(value.replace(/\s*!important\s*$/i, '').trim(), darkBackground);
+        return color ? `${prefix}color:${color}${important ? ' !important' : ''};` : prefix;
+      }
+    ) ?? null;
   });
   
   return tempDiv.innerHTML;

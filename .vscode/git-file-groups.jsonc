@@ -3,9 +3,15 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "src/helpers/darkemailsurfacecolor.ts": "uncategorized",
+    "src/helpers/darkemailimages.ts": "uncategorized",
     "cypress/e2e/email_layout_visual.cy.ts": "uncategorized",
-    "src/helpers/emailparser.ts": "uncategorized"
+    "src/helpers/renderemailhtml.ts": "uncategorized",
+    "cypress/fixtures/email-layout.html": "uncategorized",
+    "src/threaddetail.tsx": "uncategorized",
+    "src/labelssidepanel.tsx": "uncategorized",
+    "src/calendarsidepanel.tsx": "uncategorized",
+    "src/helpers/emailparser.ts": "uncategorized",
+    "src/helpers/darkemailsurfacecolor.ts": "uncategorized"
   },
   "auto_sync": true
 }

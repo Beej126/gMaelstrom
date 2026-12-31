@@ -134,7 +134,7 @@ const EmailContent: React.FC<EmailContentProps> = ({ email, inlineAttachments, i
           );
         }
 
-        const processedContent = processEmailContentForDarkMode(htmlContent, isDarkMode);
+        const processedContent = processEmailContentForDarkMode(htmlContent, isDarkMode, theme.palette.background.paper);
         const splitContent = splitQuotedEmailContent(processedContent);
 
         setContent(splitContent.visibleHtml || processedContent);
@@ -151,7 +151,7 @@ const EmailContent: React.FC<EmailContentProps> = ({ email, inlineAttachments, i
     };
 
     processEmailContent();
-  }, [email.id, email.payload, email.snippet, inlineAttachments, isDarkMode]);
+  }, [email.id, email.payload, email.snippet, inlineAttachments, isDarkMode, theme.palette.background.paper]);
 
   useEffect(() => {
     setShowQuotedContent(false);
@@ -170,7 +170,7 @@ const EmailContent: React.FC<EmailContentProps> = ({ email, inlineAttachments, i
       <EmailHtml
         html={content}
         isDarkMode={isDarkMode}
-        color={theme.palette.text.primary}
+        color={isDarkMode ? theme.palette.grey[300] : theme.palette.text.primary}
         linkColor={isDarkMode ? theme.palette.primary.light : theme.palette.primary.main}
       />
 
@@ -215,7 +215,7 @@ const EmailContent: React.FC<EmailContentProps> = ({ email, inlineAttachments, i
               <EmailHtml
                 html={quotedContent}
                 isDarkMode={isDarkMode}
-                color={theme.palette.text.primary}
+                color={isDarkMode ? theme.palette.grey[300] : theme.palette.text.primary}
                 linkColor={isDarkMode ? theme.palette.primary.light : theme.palette.primary.main}
               />
             </Box>
