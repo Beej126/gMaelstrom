@@ -27,6 +27,7 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import AttachmentViewer, { getAttachmentPreviewKind } from './AttachmentViewer';
 import styles from './ThreadDetail.module.scss';
+import { renderEmailHtml } from './helpers/renderEmailHtml';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import {
   Attachment,
@@ -89,6 +90,22 @@ interface AttachmentChipRowProps {
   label: string;
 }
 
+const EmailHtml: React.FC<{ html: string; color: string; linkColor: string; isDarkMode: boolean }> = ({ html, color, linkColor, isDarkMode }) => {
+  const hostRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (hostRef.current) renderEmailHtml(hostRef.current, html, isDarkMode);
+  }, [html, isDarkMode]);
+
+  return (
+    <div
+      ref={hostRef}
+      className={styles.threadHtmlReset}
+      style={{ color, ['--email-link-color' as string]: linkColor }}
+    />
+  );
+};
+
 const EmailContent: React.FC<EmailContentProps> = ({ email, inlineAttachments, isDarkMode }) => {
   const [content, setContent] = useState<string>('');
   const [quotedContent, setQuotedContent] = useState<string>('');
@@ -150,14 +167,11 @@ const EmailContent: React.FC<EmailContentProps> = ({ email, inlineAttachments, i
 
   return (
     <Box>
-      <div
-        className={styles.threadHtmlReset}
-        style={{
-          color: theme.palette.text.primary,
-          ['--email-link-color' as string]: isDarkMode ? theme.palette.primary.light : theme.palette.primary.main,
-          ['--email-link-hover-color' as string]: isDarkMode ? theme.palette.primary.main : theme.palette.primary.dark,
-        }}
-        dangerouslySetInnerHTML={{ __html: content }}
+      <EmailHtml
+        html={content}
+        isDarkMode={isDarkMode}
+        color={theme.palette.text.primary}
+        linkColor={isDarkMode ? theme.palette.primary.light : theme.palette.primary.main}
       />
 
       {hasQuotedContent && quotedContent && (
@@ -198,14 +212,11 @@ const EmailContent: React.FC<EmailContentProps> = ({ email, inlineAttachments, i
                 borderTop: `1px solid ${theme.palette.divider}`,
               }}
             >
-              <div
-                className={styles.threadHtmlReset}
-                style={{
-                  color: theme.palette.text.primary,
-                  ['--email-link-color' as string]: isDarkMode ? theme.palette.primary.light : theme.palette.primary.main,
-                  ['--email-link-hover-color' as string]: isDarkMode ? theme.palette.primary.main : theme.palette.primary.dark,
-                }}
-                dangerouslySetInnerHTML={{ __html: quotedContent }}
+              <EmailHtml
+                html={quotedContent}
+                isDarkMode={isDarkMode}
+                color={theme.palette.text.primary}
+                linkColor={isDarkMode ? theme.palette.primary.light : theme.palette.primary.main}
               />
             </Box>
           )}

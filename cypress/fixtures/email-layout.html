@@ -1,0 +1,27 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Email layout visual fixture</title>
+<style>
+  body { margin: 0; font: 14px Arial, sans-serif; }
+  .comparison { display: flex; gap: 24px; padding: 24px; background: #ddd; }
+  .panel { width: 350px; padding: 20px; background: white; }
+  .dark { background: #222; color: #eee; }
+  h2 { font-size: 16px; }
+</style></head><body>
+<div class="comparison">
+  <section class="panel"><h2>Sender layout</h2><div id="reference"></div></section>
+  <section class="panel"><h2>Application layout</h2><div id="rendered" class="threadHtmlReset"></div></section>
+  <section class="panel dark"><h2>Application layout, dark</h2><div id="app-text">Application text</div><div id="isolated"></div><div id="dark" class="threadHtmlReset"></div></section>
+</div>
+<template id="message">
+  <table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse; width:100%">
+    <tr><td style="padding:20px 0 28px; border-bottom:1px solid #aaa; line-height:1.5">
+      <div style="font-size:20px; font-weight:bold">A digest with room to breathe</div>
+      <p style="margin:16px 0">A short description of the first post, with <a href="#" style="color:#0079d3">Read More</a>.</p>
+      <table width="100%"><tr><td>502 upvotes · 100 comments</td><td align="right">Hide community</td></tr></table>
+    </td></tr>
+    <tr><td style="padding:28px 0; line-height:1.5"><div style="font-size:20px; font-weight:bold">Another post title</div><p style="margin:16px 0">The second post has its own spacing.</p></td></tr>
+  </table>
+</template>
+<script>for (const id of ['reference', 'rendered', 'dark']) document.getElementById(id).append(document.getElementById('message').content.cloneNode(true));</script>
+</body></html>
+

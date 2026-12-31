@@ -1,3 +1,4 @@
+import { darkEmailSurfaceColor } from './darkEmailSurfaceColor';
 import { GMessage } from "../services/gMailApi";
 import type { gmail_v1 } from "googleapis"; //be SUPER CAREFUL to import only types ... without "type" it could severly expand the runtime bundle size!!
 
@@ -247,32 +248,28 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
   if (!isDarkMode || !htmlContent) return htmlContent;
   
   // Create a temporary DOM element to manipulate the HTML
-  const tempDiv = document.createElement('div');
+  // A detached element in the live document can still start image requests.
+  // Parse in an inert document so requests begin only in the displayed message.
+  const tempDiv = document.implementation.createHTMLDocument('').createElement('div');
   tempDiv.innerHTML = htmlContent;
   
   // Process all elements to remove color styling
   const processNode = (node: HTMLElement) => {
     // Remove inline color styles
     if (node.style) {
+      const background = node.tagName === 'IMG' ? '' : darkEmailSurfaceColor(
+        node.style.backgroundColor || node.getAttribute('bgcolor') || ''
+      );
+      const priority = node.style.getPropertyPriority('background-color');
       node.style.removeProperty('color');
       node.style.removeProperty('background-color');
       node.style.removeProperty('background');
+      if (background) node.style.setProperty('background-color', background, priority);
     }
     
     // Remove color attributes
     node.removeAttribute('bgcolor');
     node.removeAttribute('color');
-    
-    // Remove classes that might contain color information
-    const classesToRemove = ['highlight', 'bg-', 'text-color-'];
-    classesToRemove.forEach(className => {
-      if (node.className.includes(className)) {
-        node.className = node.className
-          .split(' ')
-          .filter(cls => !cls.includes(className))
-          .join(' ');
-      }
-    });
     
     // Process all child elements recursively
     Array.from(node.children).forEach(child => processNode(child as HTMLElement));
@@ -283,8 +280,7 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
   // Remove any <style> tags that might contain color definitions
   const styleTags = tempDiv.querySelectorAll('style');
   styleTags.forEach(styleTag => {
-    styleTag.textContent = styleTag.textContent?.replace(/color:.*?;/gi, '')
-      .replace(/background(-color)?:.*?;/gi, '') ?? null;
+    styleTag.textContent = styleTag.textContent?.replace(/(^|[;{])\s*(?:color|background(?:-color)?)\s*:[^;}]*;?/gi, '$1') ?? null;
   });
   
   return tempDiv.innerHTML;
@@ -476,7 +472,7 @@ const splitNodeAtBoundary = (node: Node, boundary: Node): { visibleNode: Node | 
 };
 
 const serializeNodesToHtml = (nodes: Node[]): string => {
-  const container = document.createElement('div');
+  const container = document.implementation.createHTMLDocument('').createElement('div');
   nodes.forEach(node => container.appendChild(node));
   return container.innerHTML;
 };
@@ -490,7 +486,7 @@ export const splitQuotedEmailContent = (htmlContent: string): SplitQuotedEmailCo
     };
   }
 
-  const container = document.createElement('div');
+  const container = document.implementation.createHTMLDocument('').createElement('div');
   container.innerHTML = htmlContent;
 
   const boundary = findQuotedContentBoundary(container);

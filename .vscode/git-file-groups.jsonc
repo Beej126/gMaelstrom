@@ -3,20 +3,14 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "src/calendarsidepanel.tsx": "uncategorized",
-    "src/services/gauthapi.ts": "uncategorized",
-    "src/services/gcalapi.tsx": "uncategorized",
-    "readme_google_auth.md": "uncategorized",
-    "src/services/gmailapi.tsx": "uncategorized",
-    "src/app.tsx": "uncategorized",
-    "src/header.tsx": "uncategorized",
-    "agents.md": "uncategorized",
-    "rsbuild.config.ts": "uncategorized",
-    "tsconfig.json": "uncategorized",
-    "src/services/gmailapibatchfetch.ts": "uncategorized",
-    "src/services/threads/threadactions.ts": "uncategorized",
-    "src/services/ctxlabelcache.tsx": "uncategorized",
-    "src/threadlist.tsx": "uncategorized"
+    "cypress/fixtures/email-layout.html": "uncategorized",
+    "src/helpers/emailparser.ts": "uncategorized",
+    "src/threaddetail.module.scss": "uncategorized",
+    "src/threaddetail.tsx": "uncategorized",
+    "src/helpers/renderemailhtml.ts": "uncategorized",
+    "cypress/screenshots/email_fetch_debug.cy.js/emaillist fetch call debug -- captures fetchemails and cy.task logs on load (failed).png": "uncategorized",
+    "src/helpers/darkemailsurfacecolor.ts": "uncategorized",
+    "cypress/e2e/email_layout_visual.cy.ts": "uncategorized"
   },
   "auto_sync": true
 }
