@@ -1,4 +1,4 @@
-import { darkEmailSurfaceColor } from './darkEmailSurfaceColor';
+import { darkEmailSurfaceColor, hasReadableEmailColorPair } from './darkEmailSurfaceColor';
 import { GMessage } from "../services/gMailApi";
 import type { gmail_v1 } from "googleapis"; //be SUPER CAREFUL to import only types ... without "type" it could severly expand the runtime bundle size!!
 
@@ -257,14 +257,21 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
   const processNode = (node: HTMLElement) => {
     // Remove inline color styles
     if (node.style) {
-      const background = node.tagName === 'IMG' ? '' : darkEmailSurfaceColor(
-        node.style.backgroundColor || node.getAttribute('bgcolor') || ''
-      );
-      const priority = node.style.getPropertyPriority('background-color');
+      const originalBackground = node.style.backgroundColor || node.getAttribute('bgcolor') || '';
+      const originalColor = node.style.color || node.getAttribute('color') || '';
+      const preservePair = node.tagName !== 'IMG' && hasReadableEmailColorPair(originalColor, originalBackground);
+      const background = node.tagName === 'IMG' ? '' : darkEmailSurfaceColor(originalBackground);
+      const backgroundPriority = node.style.getPropertyPriority('background-color');
+      const colorPriority = node.style.getPropertyPriority('color');
       node.style.removeProperty('color');
       node.style.removeProperty('background-color');
       node.style.removeProperty('background');
-      if (background) node.style.setProperty('background-color', background, priority);
+      if (preservePair) {
+        node.style.setProperty('background-color', originalBackground, backgroundPriority);
+        node.style.setProperty('color', originalColor, colorPriority);
+      } else if (background) {
+        node.style.setProperty('background-color', background, backgroundPriority);
+      }
     }
     
     // Remove color attributes

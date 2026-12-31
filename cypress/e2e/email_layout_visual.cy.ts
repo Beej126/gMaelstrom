@@ -75,6 +75,26 @@ describe('email layout visual comparison', { baseUrl: null }, () => {
     cy.screenshot('email-dark-surfaces', { capture: 'viewport' });
   });
 
+  it('preserves readable colored text and background pairs in dark mode', () => {
+    cy.visit('cypress/fixtures/email-layout.html');
+    cy.document().then(doc => {
+      const html = `<a id="button" style="display:block;background-color:#1b8751;color:#fff;padding:8px 16px;border-radius:40px;text-align:center">View post</a>
+        <div id="low-contrast" style="background-color:#1b8751;color:#258d58">Low contrast</div>
+        <div id="neutral" style="background-color:#fff;color:#000">Neutral surface</div>
+        <div id="transparent" style="background-color:rgba(27,135,81,0.5);color:#fff">Transparent fill</div>`;
+      renderEmailHtml(doc.querySelector('#dark'), processEmailContentForDarkMode(html, true), true);
+      renderEmailHtml(doc.querySelector('#rendered'), processEmailContentForDarkMode(html, false), false);
+    });
+    cy.get('#dark').shadow().find('#button').should('have.css', 'background-color', 'rgb(27, 135, 81)');
+    cy.get('#dark').shadow().find('#button').should('have.css', 'color', 'rgb(255, 255, 255)');
+    cy.get('#dark').shadow().find('#low-contrast').should('have.css', 'background-color', 'rgba(0, 0, 0, 0)');
+    cy.get('#dark').shadow().find('#neutral').should('have.css', 'background-color', 'rgb(41, 41, 41)');
+    cy.get('#dark').shadow().find('#neutral').should('have.css', 'color', 'rgb(238, 238, 238)');
+    cy.get('#dark').shadow().find('#transparent').should('have.css', 'background-color', 'rgba(0, 0, 0, 0)');
+    cy.get('#rendered').shadow().find('#button').should('have.css', 'background-color', 'rgb(27, 135, 81)');
+    cy.screenshot('email-button-contrast', { capture: 'viewport' });
+  });
+
   it('preserves icon colors in dark and light mode', () => {
     cy.visit('cypress/fixtures/email-layout.html');
     cy.document().then(doc => {
