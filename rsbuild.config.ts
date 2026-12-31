@@ -8,6 +8,10 @@ import fs from 'fs';
 import path from 'path';
 
 export default defineConfig({
+  output: {
+    // ES2022-era browsers; keep this baseline aligned with target and lib in tsconfig.json.
+    overrideBrowserslist: ['chrome >= 111', 'edge >= 111', 'firefox >= 113', 'safari >= 16.4', 'ios_saf >= 16.4'],
+  },
   source: {
     entry: {
       index: './src/AppRoot.tsx',

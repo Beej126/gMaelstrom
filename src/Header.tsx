@@ -10,6 +10,7 @@ import { styled, alpha } from '@mui/material/styles';
 import SearchIcon from '@mui/icons-material/Search';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import EventNoteIcon from '@mui/icons-material/EventNote';
 import CreateIcon from '@mui/icons-material/Create';
 import GMaelstromIcon from './AppLogoSvg';
 import { toast } from 'react-toastify';
@@ -53,7 +54,7 @@ const SearchInput = styled(InputBase)(({ theme }) => ({
   },
 }));
 
-const Header: React.FC<{ calendarOpen: boolean; onToggleCalendar: () => void }> = ({ calendarOpen, onToggleCalendar }) => {
+const Header: React.FC<{ calendarOpen: boolean; onToggleCalendar: () => void; onAddToCalendar: (threadId: string) => void }> = ({ calendarOpen, onToggleCalendar, onAddToCalendar }) => {
   const cache = useDataCache();
   const navigate = useNavigate();
   const threadRouteMatch = useMatch('/thread/:threadId');
@@ -166,6 +167,12 @@ const Header: React.FC<{ calendarOpen: boolean; onToggleCalendar: () => void }> 
               onClick={() => navigate('/')}
             >
               <ArrowBackIcon />
+            </IconButton>
+          </span>
+
+          <span title="Add thread to calendar">
+            <IconButton aria-label="Add thread to calendar" size="small" onClick={() => currentThreadId && onAddToCalendar(currentThreadId)}>
+              <EventNoteIcon />
             </IconButton>
           </span>
 

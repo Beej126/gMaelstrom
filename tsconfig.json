@@ -1,11 +1,12 @@
 {
   "compilerOptions": {
+    // Keep the language and built-in API baseline aligned with the browser targets in rsbuild.config.ts.
     "lib": [
       "DOM",
-      "ES2020"
+      "ES2022"
     ],
     "jsx": "react-jsx",
-    "target": "ES2020",
+    "target": "ES2022",
     "noEmit": true,
     "skipLibCheck": true,
     "useDefineForClassFields": true,

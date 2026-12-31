@@ -44,6 +44,7 @@ export type AuthedUser = GUserInfo & {
 };
 
 export const CALENDAR_READ_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly';
+export const CALENDAR_WRITE_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 
 let authedUser: AuthedUser | null = null;
 const AUTHED_USER_STORAGE_KEY = "authedUser";
@@ -62,17 +63,20 @@ const hasTokenAndNotExpired = (user: AuthedUser | null) =>
  
  * gMailApi passes refreshToken=true to force a single token refresh attempt upon 401 Unauthorized error
 */
-export const getAuthedUser = async (forceTokenRefresh: boolean = false): Promise<AuthedUser> => {
-    if (signInMutex) return signInMutex;
-    if (!forceTokenRefresh && hasTokenAndNotExpired(authedUser ??= getFromSessionStorage<AuthedUser>(AUTHED_USER_STORAGE_KEY))) return authedUser!;
-    return doOAuth(); // Try to sign in
-};
+export const getAuthedUser = async (forceTokenRefresh: boolean = false, calendarAccess?: 'read' | 'write'): Promise<AuthedUser> => {
+    const getUser = async (force: boolean) => {
+        if (signInMutex) return signInMutex;
+        if (!force && hasTokenAndNotExpired(authedUser ??= getFromSessionStorage<AuthedUser>(AUTHED_USER_STORAGE_KEY))) return authedUser!;
+        return doOAuth();
+    };
+    const hasCalendarAccess = (user: AuthedUser) => !calendarAccess ||
+        user.scopes?.includes(CALENDAR_WRITE_SCOPE) ||
+        (calendarAccess === 'read' && user.scopes?.includes(CALENDAR_READ_SCOPE));
 
-// Sessions created before Calendar was added need a fresh token with the new scope.
-export const getCalendarAuthedUser = async (): Promise<AuthedUser> => {
-    let user = await getAuthedUser();
-    if (!user.scopes?.includes(CALENDAR_READ_SCOPE)) user = await getAuthedUser(true);
-    if (!user.scopes?.includes(CALENDAR_READ_SCOPE)) throw new Error('Google Calendar access was not granted.');
+    let user = await getUser(forceTokenRefresh);
+    // Sessions created before Calendar was added may need a token with the new scope.
+    if (!hasCalendarAccess(user) && !forceTokenRefresh) user = await getUser(true);
+    if (!hasCalendarAccess(user)) throw new Error(`Google Calendar ${calendarAccess === 'write' ? 'write ' : ''}access was not granted.`);
     return user;
 };
 
@@ -171,6 +175,7 @@ const requestToken = (interactive: "interactive" | "silent" = "silent") => new P
             'https://www.googleapis.com/auth/gmail.readonly',
             'https://www.googleapis.com/auth/gmail.modify',
             CALENDAR_READ_SCOPE,
+            CALENDAR_WRITE_SCOPE,
             'profile',
             'email'
         ].join(' '),

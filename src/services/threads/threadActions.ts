@@ -1,8 +1,8 @@
 import { useCallback } from 'react';
 import gMailApi, { GMessage } from '../gMailApi';
-import { gmailApiLabelBatchFetch, gmailApiTrashThreads, gmailApiMoveThreads } from '../gMailApiBatchFetch';
+import { gmailApiLabelBatchFetch, gmailApiTrashThreads, gmailApiMoveThreads, gmailApiMarkThreadsAsRead } from '../gMailApiBatchFetch';
 import { GridRowSelectionModel } from '@mui/x-data-grid';
-import { SuppressedThreadState, createEmptySelection, getSelectionIds } from './threadListHelpers';
+import { SuppressedThreadState, getSelectionIds } from './threadListHelpers';
 import { toast } from 'react-toastify';
 import { useLabelCache } from '../ctxLabelCache';
 import type { useThreadListCache } from './ctxThreadCache';
@@ -84,6 +84,23 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
 
     try {
       await gMailApi.trashThread(threadId);
+      try {
+        await gMailApi.markThreadAsRead(threadId, true);
+      } catch (error) {
+        console.warn('[gMaelstrom] Failed to mark trashed thread as read:', error);
+        toast.error('The thread was moved to Trash but could not be marked as read.');
+      }
+      delete threadHeaderDetailsCache.current[threadId];
+      setThreadHeaderCacheVersion(version => version + 1);
+      const affectedLabelIds = Array.from(new Set([sourceLabelId, 'TRASH', ...(existingThreadHeader?.labelIds ?? [])]));
+      affectedLabelIds.forEach(id => { labelCountVersions.current[id] = (labelCountVersions.current[id] ?? 0) + 1; });
+      const versions = new Map(affectedLabelIds.map(id => [id, labelCountVersions.current[id]]));
+      void gmailApiLabelBatchFetch(affectedLabelIds).then(refreshed => refreshed.forEach(label => {
+        const current = labelCollectionRef.current.byId(label.id);
+        if (current && !deletedLabelIds.current.has(label.id) && labelCountVersions.current[label.id] === versions.get(label.id)) {
+          labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread ?? current.unreadThreadCount, threadCount: label.threadsTotal ?? current.threadCount });
+        }
+      })).catch(error => console.warn('[gMaelstrom] Failed to refresh label counts:', error));
       suppressed.set(threadId, 'removed');
       if (viewVersion.current !== sourceViewVersion) labelThreadCaches.current.delete(sourceLabelId);
     } catch (error) {
@@ -138,16 +155,25 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
         setTrashRefreshVersion(version => version + 1);
       }
     }
-  }, [adjustLabelUnreadCounts, checkedRowIds, selectedLabelId, inflightFetchKeys, inflightThreadHeaderIds, labelThreadCaches, movingSelectedThreadsRef, pagedViewVersion, pendingSingleTrash, refreshAfterTrash, setCheckedRowIds, setLoading, setThreadHeaderCacheVersion, setThreadPageTokens, setThreadRefsCache, setTotalThreads, setTrashRefreshVersion, suppressedThreads, threadDetailsCache, threadHeaderDetailsCache, threadPageTokensRef, threadRefsCacheRef, totalThreadsRef, trashingSelectedThreadsRef, viewVersion]);
+  }, [adjustLabelUnreadCounts, checkedRowIds, selectedLabelId, inflightFetchKeys, inflightThreadHeaderIds, labelThreadCaches, labelCollectionRef, labelCountVersions, deletedLabelIds, movingSelectedThreadsRef, pagedViewVersion, pendingSingleTrash, refreshAfterTrash, setCheckedRowIds, setLoading, setThreadHeaderCacheVersion, setThreadPageTokens, setThreadRefsCache, setTotalThreads, setTrashRefreshVersion, suppressedThreads, threadDetailsCache, threadHeaderDetailsCache, threadPageTokensRef, threadRefsCacheRef, totalThreadsRef, trashingSelectedThreadsRef, viewVersion]);
 
   const markCheckedRowIdsAsRead = useCallback(async (asRead: boolean) => {
     const ids = getSelectionIds(checkedRowIds);
     if (!ids.length) return;
 
-    await gMailApi.markThreadIdsAsRead(ids, asRead);
-    ids.forEach(threadId => setCachedThreadReadState(threadId, asRead));
-
-    setCheckedRowIds(createEmptySelection());
+    let succeeded = 0;
+    try {
+      await gmailApiMarkThreadsAsRead(ids, asRead, results => {
+        const successfulIds = results.filter(result => result.success).map(result => result.id);
+        succeeded += successfulIds.length;
+        successfulIds.forEach(threadId => setCachedThreadReadState(threadId, asRead));
+        setCheckedRowIds(selection => successfulIds.reduce(removeIdFromSelection, selection));
+      });
+    } catch (error) {
+      console.warn('[gMaelstrom] Failed to update selected threads:', error);
+    }
+    const failed = ids.length - succeeded;
+    if (failed) toast.error(`${failed} ${failed === 1 ? 'thread could' : 'threads could'} not be marked as ${asRead ? 'read' : 'unread'}. They remain selected.`);
   }, [checkedRowIds, setCachedThreadReadState, setCheckedRowIds]);
 
   const trashSelectedThreads = useCallback(async () => {
@@ -166,6 +192,8 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
     try {
       await gmailApiTrashThreads(ids, results => {
         const successfulIds = results.filter(result => result.success).map(result => result.id);
+        const readFailed = results.filter(result => result.readFailed).length;
+        if (readFailed) toast.error(`${readFailed} trashed ${readFailed === 1 ? 'thread could' : 'threads could'} not be marked as read.`);
         succeeded += successfulIds.length;
         failed += results.length - successfulIds.length;
         if (!successfulIds.length) return;
@@ -208,7 +236,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
         void gmailApiLabelBatchFetch(labelIds).then(labels => labels.forEach(label => {
           const current = labelCollectionRef.current.byId(label.id);
           if (current && !deletedLabelIds.current.has(label.id) && typeof label.threadsUnread === 'number' && (labelCountVersions.current[label.id] ?? 0) === versions.get(label.id)) {
-            labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread });
+            labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread, threadCount: label.threadsTotal ?? current.threadCount });
           }
         })).catch(error => console.warn('[gMaelstrom] Failed to refresh label unread counts:', error));
       }
@@ -255,9 +283,10 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
         const suppressed = suppressedThreads.current.get(sourceLabelId) ?? new Map<string, SuppressedThreadState>();
         movedIds.forEach(id => {
           suppressed.set(id, 'removed');
+          setCachedThreadReadState(id, true);
           const header = threadHeaderDetailsCache.current[id];
           if (header) {
-            const updateLabels = (labelIds: string[]) => Array.from(new Set([...labelIds.filter(labelId => labelId !== sourceLabelId), targetLabelId]));
+            const updateLabels = (labelIds: string[]) => Array.from(new Set([...labelIds.filter(labelId => labelId !== sourceLabelId && labelId !== 'UNREAD'), targetLabelId]));
             threadHeaderDetailsCache.current[id] = {
               ...header,
               labelIds: updateLabels(header.labelIds),
@@ -290,7 +319,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
           labels.forEach(label => {
             const current = labelCollectionRef.current.byId(label.id);
             if (current && typeof label.threadsUnread === 'number' && (labelCountVersions.current[label.id] ?? 0) === versions.get(label.id)) {
-              labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread });
+              labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread, threadCount: label.threadsTotal ?? current.threadCount });
             }
           });
         }).catch(error => console.warn('[gMaelstrom] Failed to refresh label unread counts:', error));
@@ -308,7 +337,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
         void fetchThreads(currentPageRef.current, pageSize, true, true);
       }
     }
-  }, [checkedRowIds, createPagedRequestScope, fetchThreads, pageSize, selectedLabelId, currentPageRef, inflightFetchKeys, inflightThreadHeaderIds, labelCollectionRef, labelCountVersions, labelThreadCaches, movingSelectedThreadsRef, pagedViewVersion, pendingSingleTrash, setCheckedRowIds, setLoading, setThreadHeaderCacheVersion, setThreadPageTokens, setThreadRefsCache, setTotalThreads, suppressedThreads, threadDetailsCache, threadHeaderDetailsCache, threadPageTokensRef, threadRefsCacheRef, totalThreadsRef, trashingSelectedThreadsRef, setMovingSelectedThreads]);
+  }, [checkedRowIds, createPagedRequestScope, fetchThreads, pageSize, selectedLabelId, currentPageRef, inflightFetchKeys, inflightThreadHeaderIds, labelCollectionRef, labelCountVersions, labelThreadCaches, movingSelectedThreadsRef, pagedViewVersion, pendingSingleTrash, setCachedThreadReadState, setCheckedRowIds, setLoading, setThreadHeaderCacheVersion, setThreadPageTokens, setThreadRefsCache, setTotalThreads, suppressedThreads, threadDetailsCache, threadHeaderDetailsCache, threadPageTokensRef, threadRefsCacheRef, totalThreadsRef, trashingSelectedThreadsRef, setMovingSelectedThreads]);
 
   return { setCachedThreadReadState, trashThreadById, markCheckedRowIdsAsRead, trashSelectedThreads, moveSelectedThreadsToLabel };
 }

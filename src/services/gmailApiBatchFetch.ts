@@ -86,7 +86,7 @@ export const gmailApiThreadBatchFetch = (threadIds: string[]): Promise<GThreadWi
 export const gmailApiLabelBatchFetch = (labelIds: string[]): Promise<GLabel[]> =>
   gmailApiBatchFetch<GLabel>(labelIds.map(labelId => `/gmail/v1/users/me/labels/${labelId}`));
 
-export type BatchThreadResult = { id: string; success: boolean };
+export type BatchThreadResult = { id: string; success: boolean; readFailed?: boolean };
 
 // Batch thread-level operations so conversations are handled as a whole.
 const gmailApiBatchThreadAction = async (
@@ -141,8 +141,26 @@ const gmailApiBatchThreadAction = async (
   }
 };
 
-export const gmailApiTrashThreads = (threadIds: string[], onChunk: (results: BatchThreadResult[]) => void): Promise<void> =>
-  gmailApiBatchThreadAction(threadIds, 'trash', undefined, onChunk);
+export const gmailApiTrashThreads = async (threadIds: string[], onChunk: (results: BatchThreadResult[]) => void): Promise<void> => {
+  const trashed: BatchThreadResult[] = [];
+  try {
+    await gmailApiBatchThreadAction(threadIds, 'trash', undefined, results => { trashed.push(...results); });
+  } finally {
+    const successfulIds = trashed.filter(result => result.success).map(result => result.id);
+    const markedRead = new Set<string>();
+    try {
+      await gmailApiBatchThreadAction(successfulIds, 'modify', { removeLabelIds: ['UNREAD'] }, results => {
+        results.filter(result => result.success).forEach(result => markedRead.add(result.id));
+      });
+    } catch (error) {
+      console.warn('[gMaelstrom] Failed to mark trashed threads as read:', error);
+    }
+    if (trashed.length) onChunk(trashed.map(result => ({ ...result, readFailed: result.success && !markedRead.has(result.id) })));
+  }
+};
 
 export const gmailApiMoveThreads = (threadIds: string[], sourceLabelId: string, targetLabelId: string, onChunk: (results: BatchThreadResult[]) => void): Promise<void> =>
-  gmailApiBatchThreadAction(threadIds, 'modify', { removeLabelIds: [sourceLabelId], addLabelIds: [targetLabelId] }, onChunk);
+  gmailApiBatchThreadAction(threadIds, 'modify', { removeLabelIds: Array.from(new Set([sourceLabelId, 'UNREAD'])), addLabelIds: [targetLabelId] }, onChunk);
+
+export const gmailApiMarkThreadsAsRead = (threadIds: string[], asRead: boolean, onChunk: (results: BatchThreadResult[]) => void): Promise<void> =>
+  gmailApiBatchThreadAction(threadIds, 'modify', asRead ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] }, onChunk);

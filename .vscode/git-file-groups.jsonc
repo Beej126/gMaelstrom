@@ -4,11 +4,19 @@
   "groups": [],
   "assignments": {
     "src/calendarsidepanel.tsx": "uncategorized",
+    "src/services/gauthapi.ts": "uncategorized",
     "src/services/gcalapi.tsx": "uncategorized",
+    "readme_google_auth.md": "uncategorized",
+    "src/services/gmailapi.tsx": "uncategorized",
     "src/app.tsx": "uncategorized",
     "src/header.tsx": "uncategorized",
-    "readme_google_auth.md": "uncategorized",
-    "src/services/gauthapi.ts": "uncategorized"
+    "agents.md": "uncategorized",
+    "rsbuild.config.ts": "uncategorized",
+    "tsconfig.json": "uncategorized",
+    "src/services/gmailapibatchfetch.ts": "uncategorized",
+    "src/services/threads/threadactions.ts": "uncategorized",
+    "src/services/ctxlabelcache.tsx": "uncategorized",
+    "src/threadlist.tsx": "uncategorized"
   },
   "auto_sync": true
 }

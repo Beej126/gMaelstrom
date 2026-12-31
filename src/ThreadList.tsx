@@ -168,6 +168,9 @@ const ThreadList: React.FC = () => {
   const labelNames = JSON.stringify(cache.labels.sortedFiltered.map(label => [label.id, label.displayName, label.isSystem]));
   const selectedLabelId = cache.selectedLabelId;
   const paginationMeta = useMemo(() => ({ hasNextPage: cache.hasNextPage }), [cache.hasNextPage]);
+  const labelThreadCount = cache.labels.byId(cache.selectedLabelId)?.threadCount;
+  const estimatedThreadCount = labelThreadCount !== undefined && labelThreadCount > (cache.currentPage * cache.pageSize + cache.currentPageThreads.length)
+    ? labelThreadCount : cache.totalThreads;
 
   const getStoredWidth = useCallback((field: ThreadListAutoSizeField) => {
     return settings.threadListColumnWidths[field] ?? DEFAULT_THREAD_LIST_COLUMN_WIDTHS[field];
@@ -342,7 +345,7 @@ const ThreadList: React.FC = () => {
         rows={cache.currentPageThreads}
         rowHeight={emailRowHeight}
         rowCount={cache.hasNextPage ? -1 : cache.totalThreads}
-        estimatedRowCount={cache.hasNextPage && cache.totalThreads > 0 ? cache.totalThreads : undefined}
+        estimatedRowCount={cache.hasNextPage && estimatedThreadCount > 0 ? estimatedThreadCount : undefined}
         paginationMeta={paginationMeta}
         localeText={THREAD_GRID_LOCALE_TEXT}
         onRowClick={onRowClick}

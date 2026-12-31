@@ -1,17 +1,22 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, IconButton, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Select, TextField, Typography } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import CloseIcon from '@mui/icons-material/Close';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import ChevronLeftIcon from '@mui/icons-material/ChevronLeft';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined';
+import RepeatIcon from '@mui/icons-material/Repeat';
+import AddIcon from '@mui/icons-material/Add';
+import RemoveIcon from '@mui/icons-material/Remove';
 import type { calendar_v3 } from 'googleapis';
-import { getCalendarEvents } from './services/gCalApi';
+import { createCalendarEvent, getCalendarEvents } from './services/gCalApi';
 
 const dayStart = (date: Date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
 const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 const eventStart = (event: calendar_v3.Schema$Event) => event.start?.date ? new Date(`${event.start.date}T00:00:00`) : new Date(event.start?.dateTime ?? '');
+const clockTime = (date: Date) => `${date.getHours() % 12 || 12}${date.getMinutes() ? `:${String(date.getMinutes()).padStart(2, '0')}` : ''}`;
+const clockPeriod = (date: Date) => date.getHours() < 12 ? 'am' : 'pm';
 const eventLastDay = (event: calendar_v3.Schema$Event) => {
   const end = event.end?.date ? new Date(`${event.end.date}T00:00:00`) : new Date(event.end?.dateTime ?? '');
   if (Number.isNaN(end.getTime())) return undefined;
@@ -31,6 +36,62 @@ const eventColorKey = (event: calendar_v3.Schema$Event) =>
 // Use the same regular weight and reduced contrast as read threads.
 const eventTextStyle = { fontSize: '0.8125rem', fontWeight: 400, opacity: 0.7 } as const;
 const spanColors = ['#ffeb3b', '#ff9aa2', '#a7e8bd', '#a8d8ff', '#d7b5ff', '#ffce91'];
+
+const dateInputValue = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+type EmailDraft = { id: number; threadId: string; title: string | null };
+
+function NewEventDialog({ date, emailDraft, onClose, onSaved }: { date: Date; emailDraft?: EmailDraft | null; onClose: () => void; onSaved: (date: Date) => void }) {
+  const [eventDate, setEventDate] = useState(() => dateInputValue(date));
+  const [startHour, setStartHour] = useState(8);
+  const [endHour, setEndHour] = useState(9);
+  const [title, setTitle] = useState(emailDraft?.title ?? '');
+  const [description, setDescription] = useState(emailDraft ? `<a href="https://mail.google.com/mail/u/0/#all/${encodeURIComponent(emailDraft.threadId)}">View email</a>` : '');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (saving) return;
+    if (!title.trim() || !eventDate || endHour <= startHour) {
+      setError('Enter a title and date, and choose an end time after the start time.');
+      return;
+    }
+    const start = new Date(`${eventDate}T00:00:00`);
+    const end = new Date(start);
+    start.setHours(startHour); end.setHours(endHour);
+    if (Number.isNaN(start.getTime()) || start.getHours() !== startHour || end.getHours() !== endHour || end <= start) {
+      setError('Please choose valid times for this date.');
+      return;
+    }
+    setSaving(true); setError('');
+    try {
+      await createCalendarEvent({ summary: title.trim(), description, start: { dateTime: start.toISOString() }, end: { dateTime: end.toISOString() }, transparency: 'opaque' });
+      onSaved(start);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not create event.');
+      setSaving(false);
+    }
+  };
+  const hourControl = (label: string, hour: number, setHour: React.Dispatch<React.SetStateAction<number>>) => <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.25 }}>
+    <Typography variant="body2">{label}</Typography>
+    <IconButton size="small" aria-label={`Earlier ${label.toLowerCase()} time`} title={`Move ${label.toLowerCase()} time back one hour`} disabled={saving || hour === 0} onClick={() => setHour(value => value - 1)} sx={{ bgcolor: theme => alpha(theme.palette.info.main, 0.12) }}><RemoveIcon fontSize="small" /></IconButton>
+    <Typography variant="body2" sx={{ minWidth: 36, textAlign: 'center' }}>{hour % 12 || 12}{hour < 12 ? 'am' : 'pm'}</Typography>
+    <IconButton size="small" aria-label={`Later ${label.toLowerCase()} time`} title={`Move ${label.toLowerCase()} time forward one hour`} disabled={saving || hour === 23} onClick={() => setHour(value => value + 1)} sx={{ bgcolor: theme => alpha(theme.palette.info.main, 0.12) }}><AddIcon fontSize="small" /></IconButton>
+  </Box>;
+  return <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
+    <Box component="form" onSubmit={save}>
+      <DialogTitle>New event</DialogTitle>
+      <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
+        {error && <Alert severity="error">{error}</Alert>}
+        <TextField label="Title" value={title} onChange={event => setTitle(event.target.value)} required size="small" disabled={saving} />
+        <TextField label="Date" type="date" value={eventDate} onChange={event => setEventDate(event.target.value)} required size="small" disabled={saving} slotProps={{ inputLabel: { shrink: true } }} />
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>{hourControl('From', startHour, setStartHour)}{hourControl('To', endHour, setEndHour)}</Box>
+        <TextField label="Description" value={description} onChange={event => setDescription(event.target.value)} multiline minRows={3} size="small" disabled={saving} />
+      </DialogContent>
+      <DialogActions><Button color="info" sx={{ bgcolor: theme => alpha(theme.palette.info.main, 0.16) }} onClick={onClose} disabled={saving}>Cancel</Button><Button autoFocus color="info" sx={{ bgcolor: theme => alpha(theme.palette.info.main, 0.42), color: 'text.primary', fontWeight: 700, '&:hover': { bgcolor: theme => alpha(theme.palette.info.main, 0.52) } }} type="submit" disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button></DialogActions>
+    </Box>
+  </Dialog>;
+}
 
 function DayOutline() {
   const ref = useRef<HTMLDivElement>(null);
@@ -95,13 +156,21 @@ function EventText({ summary, location, htmlLink }: { summary: string; location?
   </Box>;
 }
 
-export default function CalendarSidePanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function CalendarSidePanel({ open, onClose, emailDraft, onCancelEmailDraft }: { open: boolean; onClose: () => void; emailDraft: EmailDraft | null; onCancelEmailDraft: () => void }) {
   const [selected, setSelected] = useState(() => dayStart(new Date()));
   const [month, setMonth] = useState(() => dayStart(new Date()));
   const [monthEvents, setMonthEvents] = useState<calendar_v3.Schema$Event[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [creatingEvent, setCreatingEvent] = useState(false);
+  const [creatingFromEmail, setCreatingFromEmail] = useState(false);
+  useEffect(() => {
+    setCreatingFromEmail(false);
+  }, [emailDraft?.id]);
+  useEffect(() => {
+    if (!open) setCreatingEvent(false);
+  }, [open]);
   const [scrollRequest, setScrollRequest] = useState<Date | null>(null);
   const [flashingDay, setFlashingDay] = useState<{ key: string; sequence: number } | null>(null);
   const agendaRef = useRef<HTMLDivElement>(null);
@@ -177,31 +246,36 @@ export default function CalendarSidePanel({ open, onClose }: { open: boolean; on
     } else container.scrollTop = container.scrollHeight;
     setScrollRequest(null);
   }, [open, loading, scrollRequest, monthEvents, monthYear, monthIndex, agendaEntries]);
-  const dayCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    if (!monthEvents) return counts;
+  const dayTimeBars = useMemo(() => {
+    const bars = new Map<string, { top: number; height: number }[]>();
+    if (!monthEvents) return bars;
     const start = new Date(monthYear, monthIndex, 1);
     start.setDate(1 - start.getDay());
     for (const event of monthEvents) {
-      if (event.status === 'cancelled' || isBirthday(event) || event.recurringEventId || isMultiDay(event)) continue;
+      if (event.status === 'cancelled' || !event.start?.dateTime || !event.end?.dateTime) continue;
       const eventFrom = eventStart(event);
-      const eventTo = event.end?.date ? new Date(`${event.end.date}T00:00:00`) : new Date(event.end?.dateTime ?? '');
-      if (Number.isNaN(eventFrom.getTime())) continue;
+      const eventTo = new Date(event.end.dateTime);
+      if (Number.isNaN(eventFrom.getTime()) || Number.isNaN(eventTo.getTime()) || eventTo <= eventFrom) continue;
       for (let i = 0; i < 42; i++) {
         const date = new Date(start); date.setDate(start.getDate() + i);
-        const next = new Date(date); next.setDate(next.getDate() + 1);
-        const endsAfterDayStart = Number.isNaN(eventTo.getTime()) || eventTo <= eventFrom ? eventFrom >= date : eventTo > date;
-        if (eventFrom < next && endsAfterDayStart) {
+        const windowStart = new Date(date); windowStart.setHours(8, 0, 0, 0);
+        const windowEnd = new Date(date); windowEnd.setHours(20, 0, 0, 0);
+        const from = Math.max(eventFrom.getTime(), windowStart.getTime());
+        const to = Math.min(eventTo.getTime(), windowEnd.getTime());
+        if (from < to) {
           const key = dayKey(date);
-          counts.set(key, (counts.get(key) ?? 0) + 1);
+          const dayBars = bars.get(key) ?? [];
+          const duration = windowEnd.getTime() - windowStart.getTime();
+          dayBars.push({ top: (from - windowStart.getTime()) / duration * 100, height: (to - from) / duration * 100 });
+          bars.set(key, dayBars);
         }
       }
     }
-    return counts;
+    return bars;
   }, [monthEvents, monthYear, monthIndex]);
   const specialDays = useMemo(() => {
     const birthdays = new Set<string>();
-    const recurring = new Map<string, Set<string>>();
+    const recurring = new Set<string>();
     const start = new Date(monthYear, monthIndex, 1);
     start.setDate(1 - start.getDay());
     for (const event of monthEvents ?? []) {
@@ -216,11 +290,7 @@ export default function CalendarSidePanel({ open, onClose }: { open: boolean; on
         if (from < next && (last && last > from ? last >= date : from >= date)) {
           const key = dayKey(date);
           if (birthday) birthdays.add(key);
-          else {
-            const series = recurring.get(key) ?? new Set<string>();
-            series.add(`series:${event.recurringEventId}`);
-            recurring.set(key, series);
-          }
+          else recurring.add(key);
         }
       }
     }
@@ -277,15 +347,29 @@ export default function CalendarSidePanel({ open, onClose }: { open: boolean; on
   }}>
     <Box sx={{ width: 320, height: '100%', borderLeft: 1, borderColor: 'divider', display: 'flex', flexDirection: 'column' }}>
       <Box sx={{ display: 'flex', justifyContent: 'flex-end', px: 1, pt: 0.5 }}>
-        <Button variant="outlined" size="small" onClick={() => { const today = dayStart(new Date()); setSelected(today); setMonth(today); setScrollRequest(today); }}>Today</Button>
-        <IconButton size="small" aria-label="Refresh calendar" onClick={() => setRefreshVersion(version => version + 1)} disabled={loading}><RefreshIcon /></IconButton>
-        <IconButton size="small" aria-label="Close calendar" onClick={onClose}><CloseIcon /></IconButton>
+        <IconButton size="small" aria-label="New calendar event" title="New calendar event" onClick={() => { onCancelEmailDraft(); setCreatingFromEmail(false); setCreatingEvent(true); }}><AddIcon /></IconButton>
+        <Button variant="outlined" size="small" title="Go to today" onClick={() => { const today = dayStart(new Date()); setSelected(today); setMonth(today); setScrollRequest(today); }}>Today</Button>
+        <IconButton size="small" aria-label="Refresh calendar" title="Refresh calendar" onClick={() => setRefreshVersion(version => version + 1)} disabled={loading}><RefreshIcon /></IconButton>
+        <IconButton size="small" aria-label="Close calendar" title="Close calendar" onClick={onClose}><CloseIcon /></IconButton>
       </Box>
+      {emailDraft && !creatingFromEmail && <Alert severity="info" role="status" sx={{ mx: 1, mt: 1, pl: 1, bgcolor: theme => alpha(theme.palette.info.main, 0.25), border: 1, borderColor: 'info.light', borderRadius: 2 }} action={<Button variant="contained" color="info" size="small" onClick={onCancelEmailDraft}>Cancel</Button>}>
+        {emailDraft.title === null ? 'Loading email…' : 'Click a day for this event.'}
+      </Alert>}
+      {((creatingEvent && open) || (creatingFromEmail && emailDraft && open)) && <NewEventDialog date={selected} emailDraft={creatingFromEmail ? emailDraft : null} onClose={() => { setCreatingEvent(false); setCreatingFromEmail(false); if (creatingFromEmail) onCancelEmailDraft(); }} onSaved={date => { setCreatingEvent(false); setCreatingFromEmail(false); onCancelEmailDraft(); setSelected(dayStart(date)); setMonth(dayStart(date)); setScrollRequest(dayStart(date)); setRefreshVersion(version => version + 1); }} />}
       <Box sx={{ px: 2, flexShrink: 0 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <IconButton aria-label="Previous month" onClick={() => navigateMonth(-1)}><ChevronLeftIcon /></IconButton>
-          <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(month)}</Typography>
-          <IconButton aria-label="Next month" onClick={() => navigateMonth(1)}><ChevronRightIcon /></IconButton>
+          <IconButton aria-label="Previous month" title="Previous month" onClick={() => navigateMonth(-1)}><ChevronLeftIcon /></IconButton>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>{new Intl.DateTimeFormat(undefined, { month: 'long' }).format(month)}</Typography>
+            <Select variant="standard" value={monthYear} aria-label="Calendar year" disableUnderline
+              onChange={event => navigateMonth((Number(event.target.value) - monthYear) * 12)}
+              sx={{ fontWeight: 700, fontSize: '1rem' }}>
+              {Array.from({ length: 21 }, (_, index) => today.getFullYear() - 10 + index).concat(
+                Math.abs(monthYear - today.getFullYear()) > 10 ? [monthYear] : [],
+              ).sort((a, b) => a - b).map(year => <MenuItem key={year} value={year}>{year}</MenuItem>)}
+            </Select>
+          </Box>
+          <IconButton aria-label="Next month" title="Next month" onClick={() => navigateMonth(1)}><ChevronRightIcon /></IconButton>
         </Box>
         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', textAlign: 'center', pb: 2, borderBottom: 1, borderColor: 'divider', '& .calendar-day': { border: theme => `0.5px solid ${alpha(theme.palette.text.primary, 0.14)}` } }}>
           {Array.from({ length: 7 }, (_, i) => <Typography key={i} variant="body2" sx={{ py: 0.5, fontSize: '0.8125rem' }}>{new Intl.DateTimeFormat(undefined, { weekday: 'short' }).format(new Date(2023, 0, 1 + i))}</Typography>)}
@@ -293,22 +377,24 @@ export default function CalendarSidePanel({ open, onClose }: { open: boolean; on
             const date = new Date(gridStart); date.setDate(gridStart.getDate() + i);
             const chosen = dayKey(date) === dayKey(selected);
             const isToday = dayKey(date) === dayKey(today);
-            const count = dayCounts.get(dayKey(date)) ?? 0;
-            const recurring = [...(specialDays.recurring.get(dayKey(date)) ?? [])];
+            const timeBars = dayTimeBars.get(dayKey(date)) ?? [];
+            const hasRecurring = specialDays.recurring.has(dayKey(date));
             const hasBirthday = specialDays.birthdays.has(dayKey(date));
             const bands = dayBands.get(dayKey(date)) ?? [];
-            const activity = monthEvents ? `${count} non-repeating single-day ${count === 1 ? 'event' : 'events'}${recurring.length ? `, ${recurring.length} repeating series` : ''}${hasBirthday ? ', birthday' : ''}` : 'event activity unavailable';
-            const intensity = count ? Math.min(0.12 + count * 0.09, 0.48) : 0;
-            return <Button key={i} className="calendar-day" aria-label={`${date.toDateString()}${isToday ? ', today' : ''}, ${activity}${bands.length ? `, ${bands.length} multi-day ${bands.length === 1 ? 'event' : 'events'}` : ''}`} title={activity} aria-pressed={chosen} onClick={() => { setSelected(date); setScrollRequest(date); }} sx={{ position: 'relative', minWidth: 0, p: 0, height: 36, fontSize: '0.8125rem', borderRadius: 0, color: isToday ? '#123136' : date.getMonth() === month.getMonth() ? 'text.primary' : 'text.secondary', bgcolor: theme => isToday ? '#7fbcc2' : alpha(theme.palette.primary.main, intensity), backgroundImage: theme => isToday && count ? `linear-gradient(${alpha(theme.palette.primary.main, intensity)}, ${alpha(theme.palette.primary.main, intensity)})` : 'none', outline: chosen ? '1px dashed' : 'none', outlineColor: isToday ? '#123136' : 'text.primary', outlineOffset: '-3px', '&:hover': { bgcolor: theme => isToday ? '#a0d0d4' : alpha(theme.palette.primary.main, Math.max(intensity, 0.15)) } }}>
+            const activity = monthEvents ? `${timeBars.length} timed ${timeBars.length === 1 ? 'event' : 'events'} between 8 am and 8 pm${hasRecurring ? ', repeating event' : ''}${hasBirthday ? ', birthday' : ''}` : 'event activity unavailable';
+            return <Button key={i} className="calendar-day" aria-label={`${date.toDateString()}${isToday ? ', today' : ''}, ${activity}${bands.length ? `, ${bands.length} multi-day ${bands.length === 1 ? 'event' : 'events'}` : ''}`} title={activity} aria-pressed={chosen} disabled={!!emailDraft && emailDraft.title === null} onClick={() => { setSelected(date); setScrollRequest(date); if (emailDraft) setCreatingFromEmail(true); }} sx={{ position: 'relative', minWidth: 0, p: 0, height: 36, fontSize: '0.8125rem', borderRadius: 0, color: date.getMonth() === month.getMonth() ? 'text.primary' : 'text.secondary', '&:hover': { bgcolor: theme => alpha(theme.palette.primary.main, 0.15) } }}>
+              {isToday && <Box component="span" aria-hidden="true" sx={{ position: 'absolute', inset: 2, border: '2px solid red', pointerEvents: 'none' }} />}
+              {timeBars.map((bar, index) => <Box key={index} component="span" aria-hidden="true" sx={{ position: 'absolute', left: 0, right: 0, top: `${bar.top}%`, height: `${bar.height}%`, bgcolor: theme => alpha(theme.palette.primary.main, 0.5), pointerEvents: 'none' }} />)}
+              {chosen && <Box component="svg" aria-hidden="true" sx={{ position: 'absolute', inset: -1, width: 'calc(100% + 2px)', height: 'calc(100% + 2px)', color: 'text.primary', pointerEvents: 'none', zIndex: 1 }}>
+                <rect x="1" y="1" width="calc(100% - 2px)" height="calc(100% - 2px)" fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray="5 4" />
+              </Box>}
               {bands.map(({ lane, color, isStart, isEnd }) => <Box key={lane} component="span" aria-hidden="true" sx={{ position: 'absolute', top: lane * 2, left: 0, right: 0, height: 2, bgcolor: color, pointerEvents: 'none' }}>
                 {isStart && <Box component="span" sx={{ position: 'absolute', left: 0, top: 0, width: 2, height: 15, bgcolor: color }} />}
                 {isEnd && <Box component="span" sx={{ position: 'absolute', right: 0, top: 0, width: 2, height: 15, bgcolor: color }} />}
               </Box>)}
+              {hasRecurring && <RepeatIcon aria-hidden="true" sx={{ position: 'absolute', top: 2, right: hasBirthday ? 14 : 2, fontSize: 11, zIndex: 1, pointerEvents: 'none' }} />}
               {hasBirthday && <Box component="span" aria-hidden="true" sx={{ position: 'absolute', top: 1, right: 1, fontSize: 11, lineHeight: 1, zIndex: 1, pointerEvents: 'none' }}>🎉</Box>}
-              {recurring.length > 0 && <Box component="span" aria-hidden="true" sx={{ position: 'absolute', top: 3, right: hasBirthday ? 14 : 3, maxWidth: hasBirthday ? '55%' : '80%', display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: '1px', zIndex: 1, pointerEvents: 'none' }}>
-                {recurring.map(series => <Box key={series} component="span" sx={{ width: 5, height: 5, borderRadius: '50%', bgcolor: spanColorByEvent.get(series) ?? spanColors[0] }} />)}
-              </Box>}
-              {date.getDate()}
+              <Box component="span" sx={{ position: 'relative', pointerEvents: 'none' }}>{date.getDate()}</Box>
             </Button>;
           })}
         </Box>
@@ -340,20 +426,26 @@ export default function CalendarSidePanel({ open, onClose }: { open: boolean; on
               <Typography variant="caption" sx={{ fontSize: emphasizeWeek ? '0.875rem' : undefined, opacity: emphasizeWeek ? 1 : 0.7, fontWeight: emphasizeWeek ? 700 : 400, color: emphasizeWeek ? 'text.primary' : 'inherit' }}>{weekStart.getDate()} {new Intl.DateTimeFormat(undefined, { month: 'short' }).format(weekStart)}</Typography>
               <Box sx={{ flex: 1, borderTop: emphasizeWeek ? 3 : 2, borderColor: emphasizeWeek ? 'text.secondary' : 'divider' }} />
             </Box>}
-            <Box ref={(element: HTMLDivElement | null) => { if (element) dayRefs.current.set(key, element); else dayRefs.current.delete(key); }} sx={{ position: 'relative' }}>
+            <Box ref={(element: HTMLDivElement | null) => { if (element) dayRefs.current.set(key, element); else dayRefs.current.delete(key); }} sx={{ position: 'relative', ...(key === dayKey(today) && { '&::before': { content: '""', position: 'absolute', top: -1, bottom: 1, left: -4, right: -3, border: '2px solid red', pointerEvents: 'none' } }) }}>
               {flashingDay?.key === key && <DayOutline key={flashingDay.sequence} />}
-              <Typography variant="subtitle2" sx={{ fontSize: '0.875rem', fontWeight: 700, mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ fontSize: '0.8125rem', fontWeight: 700, mb: 0.25 }}>
                 {day} {monthName} <Box component="span" sx={{ fontWeight: 400 }}>({weekday}{relativeHeading ? ` - ${relativeHeading}` : ''})</Box>
               </Typography>
               {events.map((event, index) => {
                 const start = eventStart(event);
-                const time = event.start?.date ? 'All day' : dayKey(start) !== key ? 'Continues' : new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(start);
+                const end = new Date(event.end?.dateTime ?? '');
+                const hasEnd = !Number.isNaN(end.getTime()) && end > start;
+                const samePeriod = hasEnd && clockPeriod(start) === clockPeriod(end);
+                const time = event.start?.date ? 'All day' : dayKey(start) !== key ? 'Continues' : <>
+                  {clockTime(start)}{!hasEnd || !samePeriod ? clockPeriod(start) : ''}
+                  {hasEnd && <>-<wbr />{clockTime(end)}{samePeriod ? clockPeriod(end) : ''}</>}
+                </>;
                 const eventEndDay = eventLastDay(event);
                 const span = eventEndDay && eventEndDay > start && dayKey(eventEndDay) !== dayKey(start)
                   ? `${new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: eventEndDay.getFullYear() !== start.getFullYear() ? 'numeric' : undefined }).format(start)}–${new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: eventEndDay.getFullYear() !== start.getFullYear() ? 'numeric' : undefined }).format(eventEndDay)}`
                   : undefined;
-                return <Box key={eventKey(event) || index} sx={{ display: 'flex', alignItems: 'stretch', pb: 1.5 }}>
-                  <Typography variant="body2" sx={{ ...eventTextStyle, width: 59, flexShrink: 0, whiteSpace: 'nowrap' }}>{time}</Typography>
+                return <Box key={eventKey(event) || index} sx={{ display: 'flex', alignItems: 'stretch', pb: 0.5 }}>
+                  <Typography variant="body2" sx={{ ...eventTextStyle, width: 'calc(59px + 2em)', flexShrink: 0 }}>{time}</Typography>
                   <Box sx={{ borderLeft: 6, borderColor: spanColorByEvent.get(eventColorKey(event) ?? '') ?? 'primary.main', pl: 1, minWidth: 0, flex: 1 }}>
                     <EventText summary={`${event.summary || '(No title)'}${span ? ` (${span})` : ''}`} location={event.location} htmlLink={event.htmlLink} />
                   </Box>

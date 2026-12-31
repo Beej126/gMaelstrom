@@ -94,7 +94,7 @@ export const markApiThreadIdsAsRead = async (threadIds: string[], asRead: boolea
 
 export const moveApiThreadToLabel = (threadId: string, sourceLabelId: string, targetLabelId: string) =>
   gApiFetchJson<GThreadWithMessages>(`threads/${encodeURIComponent(threadId)}/modify`, 'POST', {
-    removeLabelIds: [sourceLabelId],
+    removeLabelIds: Array.from(new Set([sourceLabelId, 'UNREAD'])),
     addLabelIds: [targetLabelId],
   });
 
@@ -124,7 +124,8 @@ export const gApiFetchJson = async <T,>(
   method: "GET" | "POST" | "PATCH" | "DELETE" = "GET",
   parms?: object,
   token?: string,
-  bypassDedupe = false
+  bypassDedupe = false,
+  options?: { signal?: AbortSignal; getToken?: (forceRefresh: boolean) => Promise<string>; silentErrors?: boolean }
 ): Promise<T> => {
 
   const sanitizedParms = parms
@@ -141,27 +142,26 @@ export const gApiFetchJson = async <T,>(
   // Avoid duplicate GET fetches (e.g. React fires effects twice in dev builds under strict mode).
   // Key by the full resolved URL so different query strings do not collapse into the same inflight request.
   const inflightKey = `${method}:${url}`;
-  if (method === 'GET' && !bypassDedupe) {
+  if (method === 'GET' && !bypassDedupe && !options?.signal) {
     const existingFetch = inflightFetches.get(inflightKey);
     if (existingFetch) return existingFetch;
   }
 
   const body = sanitizedParms && (["POST", "PATCH"].includes(method)) ? JSON.stringify(sanitizedParms) : undefined;
 
-  const aborter = new AbortController();
   const fetchPromise = (async () => {
     let attempt = 0;
     while (++attempt) {
 
       const headers = {
         // try getting a fresh token on 2nd attempt
-        Authorization: `Bearer ${token ?? (await getAuthedUser(attempt === 2))?.accessToken}`,
+        Authorization: `Bearer ${token ?? (options?.getToken ? await options.getToken(attempt === 2) : (await getAuthedUser(attempt === 2))?.accessToken)}`,
         "Content-Type": "application/json",
         "Accept": "application/json",
       };
 
       try {
-        const response = await fetch(url, { headers, method, body, signal: aborter.signal });
+        const response = await fetch(url, { headers, method, body, signal: options?.signal });
 
         // if unauthorized, attempt *once* to get a fresh token and retry
         if (response.status === 401 && !token) { if (attempt === 1) continue; else throw new Error("Auth failed"); }
@@ -177,15 +177,15 @@ export const gApiFetchJson = async <T,>(
         return response.json();
 
       } catch (ex) {
-        toast.error(<>GMail API: { endpoint } { ex instanceof Error ? <><br/><br/>{ex.message}</> : "" } </>);
+        if (!options?.silentErrors) toast.error(<>GMail API: { endpoint } { ex instanceof Error ? <><br/><br/>{ex.message}</> : "" } </>);
         throw ex;
       } finally {
-        if (method === 'GET' && !bypassDedupe) inflightFetches.delete(inflightKey);
+        if (method === 'GET' && !bypassDedupe && !options?.signal) inflightFetches.delete(inflightKey);
       }
     };
   })();
 
-  if (method === 'GET' && !bypassDedupe) inflightFetches.set(inflightKey, fetchPromise);
+  if (method === 'GET' && !bypassDedupe && !options?.signal) inflightFetches.set(inflightKey, fetchPromise);
   return fetchPromise;
 };
 

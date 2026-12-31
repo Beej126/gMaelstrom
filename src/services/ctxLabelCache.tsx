@@ -184,7 +184,7 @@ export function useLabelCache(pollingIntervalSeconds: number, coordination: Labe
     let cancelled = false;
     const pollLabelCounts = async () => {
       if (labelPollingInFlight.current) return;
-      const ids = Array.from(polledLabelIdsRef.current);
+      const ids = Array.from(new Set([...polledLabelIdsRef.current, coordination.current.selectedLabelId()]));
       if (!ids.length) return;
       const versions = new Map(ids.map(id => [id, labelCountVersions.current[id] ?? 0]));
       labelPollingInFlight.current = true;
@@ -193,9 +193,11 @@ export function useLabelCache(pollingIntervalSeconds: number, coordination: Labe
         if (cancelled) return;
         refreshed.forEach(label => {
           const current = labelCollectionRef.current.byId(label.id);
-          if (!current || deletedLabelIds.current.has(label.id) || typeof label.threadsUnread !== 'number' || (labelCountVersions.current[label.id] ?? 0) !== versions.get(label.id)) return;
-          if (current.unreadThreadCount !== label.threadsUnread) {
-            labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread });
+          if (!current || deletedLabelIds.current.has(label.id) || (labelCountVersions.current[label.id] ?? 0) !== versions.get(label.id)) return;
+          const unreadThreadCount = label.threadsUnread ?? current.unreadThreadCount;
+          const threadCount = label.threadsTotal ?? current.threadCount;
+          if (current.unreadThreadCount !== unreadThreadCount || current.threadCount !== threadCount) {
+            labelCollectionRef.current.patchItem(current, { unreadThreadCount, threadCount });
           }
         });
       } catch (error) {
