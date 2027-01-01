@@ -7,8 +7,8 @@
 1. create & paste in your [google api access credentials](readme_google_auth.md)
 
 ## 🚀 Run 
- - run_dev.cmd - launches via npm web dev server
- - run_build.cmd - launches via a full compile and 'caddy' web server
+ - run_dev.ps1 - launches via npm web dev server
+ - run_build.ps1 - launches via a full compile and 'caddy' web server
 
 ## ⚡ Features 
 Component | Notes

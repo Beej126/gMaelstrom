@@ -21,7 +21,7 @@ export function isDarkTransparentMark(pixels: Uint8ClampedArray): boolean {
     dark / visible >= 0.8 && neutral / visible >= 0.85;
 }
 
-async function analyzeImage(url: string): Promise<boolean> {
+export async function analyzeDarkTransparentImage(url: string): Promise<boolean> {
   // A CORS request is necessary to read pixels from cross-origin images.
   // Do not send credentials or use a proxy if the server denies access.
   const response = await fetch(url, { mode: 'cors', credentials: 'omit', cache: 'force-cache' });
@@ -76,7 +76,7 @@ export function improveDarkEmailImages(root: ShadowRoot): void {
       const url = image.currentSrc;
       let result = cache.get(url);
       if (!result) {
-        result = analyzeImage(url).catch(() => false);
+        result = analyzeDarkTransparentImage(url).catch(() => false);
         cache.set(url, result);
       }
       void result.then(shouldBrighten => {

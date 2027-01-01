@@ -3,7 +3,26 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "src/services/gmailapibatchfetch.ts": "uncategorized"
+    "src/threadlist.tsx": "uncategorized",
+    "readme.md": "uncategorized",
+    "src/services/ctxsettings.tsx": "uncategorized",
+    "src/headermenu_settings.tsx": "uncategorized",
+    "src/threaddetail.tsx": "uncategorized",
+    "src/helpers/participantnames.ts": "uncategorized",
+    "src/participantnamesdialog.tsx": "uncategorized",
+    "tests/participantnames.test.mjs": "uncategorized",
+    "src/helpers/darkemailimages.ts": "uncategorized",
+    "tests/darkemailimages.test.mjs": "uncategorized",
+    "package.json": "uncategorized",
+    "pnpm-lock.yaml": "uncategorized",
+    "src/helpers/favicondomains.ts": "uncategorized",
+    "tests/favicondomains.test.mjs": "uncategorized",
+    "src/senderfavicon.tsx": "uncategorized",
+    "src/helpers/messagefavicon.ts": "uncategorized",
+    "src/services/gmailapi.tsx": "uncategorized",
+    "src/services/threads/threaddetails.ts": "uncategorized",
+    "src/services/threads/ctxthreadcache.ts": "uncategorized",
+    "tests/messagefavicon.test.mjs": "uncategorized"
   },
   "auto_sync": true
 }

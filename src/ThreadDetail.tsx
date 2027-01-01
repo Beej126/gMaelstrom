@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Avatar,
   Alert,
   Box,
   Button,
@@ -33,6 +32,7 @@ import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import PrintIcon from '@mui/icons-material/Print';
 import { toast } from 'react-toastify';
 import AttachmentViewer, { getAttachmentPreviewKind } from './AttachmentViewer';
+import SenderFavicon, { MessageFaviconIcon } from './SenderFavicon';
 import styles from './ThreadDetail.module.scss';
 import { renderEmailHtml } from './helpers/renderEmailHtml';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
@@ -42,6 +42,7 @@ import {
   formatFileSize,
   getDate,
   getFromParts,
+  getHeaderValue,
   getSubject,
   getTo,
   InlineAttachment,
@@ -53,6 +54,7 @@ import {
   decodeBase64ToBytes,
 } from './helpers/emailParser';
 import { addPdfAttachments } from './helpers/pdfAttachments';
+import { getRecipientDisplays } from './helpers/messageFavicon';
 import { getApiAttachmentData, GMessage, markApiThreadAsRead } from './services/gMailApi';
 import { useSettings } from './services/ctxSettings';
 
@@ -244,12 +246,7 @@ const formatDate = (date: Date) => new Intl.DateTimeFormat('en-US', {
   minute: '2-digit',
 }).format(date);
 
-const getInitials = (name: string) => {
-  if (!name) return '?';
-  const names = name.split(' ');
-  if (names.length === 1) return names[0].charAt(0);
-  return names[0].charAt(0) + names[names.length - 1].charAt(0);
-};
+const formatAddressDisplay = (value: string) => value.replace(/<([^<>]+)>/g, '$1');
 
 const applyReadState = (message: GMessage, asRead: boolean): GMessage => ({
   ...message,
@@ -670,8 +667,8 @@ const ThreadDetail: React.FC = () => {
         const date = getDate(message);
         const attachments = message.id ? messageAttachments.get(message.id) ?? [] : [];
         for (const line of [
-          `From: ${sender.name || sender.address || 'Unknown Sender'}${sender.name && sender.address && sender.name !== sender.address ? ` (${sender.address})` : ''}`,
-          `To: ${getTo(message).join(', ') || 'me'}`,
+          `From: ${formatAddressDisplay(sender.name || sender.address || 'Unknown Sender')}${sender.name && sender.address && sender.name !== sender.address ? ` (${sender.address})` : ''}`,
+          `To: ${formatAddressDisplay(getTo(message).join(', ')) || 'me'}`,
           date ? `Date: ${formatDate(new Date(date))}` : '',
           attachments.length ? `Attachments: ${attachments.map(attachment => attachment.filename).join(', ')}` : '',
         ]) {
@@ -843,7 +840,8 @@ const ThreadDetail: React.FC = () => {
           {messagesForDisplay.map(message => {
             const unread = !isRead(message);
             const { name: parsedSenderName, address: senderAddress } = getFromParts(message);
-            const senderName = parsedSenderName || 'Unknown Sender';
+            const senderName = formatAddressDisplay(parsedSenderName || 'Unknown Sender');
+            const recipients = getRecipientDisplays(getHeaderValue(message, 'to'));
             const messageDate = getDate(message);
             const attachments = message.id ? messageAttachments.get(message.id) as Attachment[] | undefined : undefined;
             const messageAttachmentChips: ThreadAttachment[] = message.id
@@ -877,15 +875,12 @@ const ThreadDetail: React.FC = () => {
                   </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, mb: 1 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                      <Avatar sx={{ mr: 2, bgcolor: theme.palette.primary.main }}>
-                        {getInitials(senderName)}
-                      </Avatar>
-
                       <Box>
                         <Typography variant="subtitle1" fontWeight={unread ? 800 : 500} sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, flexWrap: 'wrap' }}>
                           <Box component="span" sx={{ fontSize: '0.875em', fontWeight: 400, color: 'text.secondary' }}>
                             From:
                           </Box>
+                          <SenderFavicon message={message} darkMode={isDarkMode} />
                           <Box component="span">{senderName}</Box>
                           {senderAddress && senderAddress !== senderName && (
                             <Box component="span" sx={{ fontSize: '0.875em', fontWeight: 400, color: 'text.secondary' }}>
@@ -893,8 +888,12 @@ const ThreadDetail: React.FC = () => {
                             </Box>
                           )}
                         </Typography>
-                        <Typography variant="body2" color="text.secondary" fontWeight={unread ? 600 : 400}>
-                          To: {getTo(message).join(', ') || 'me'}
+                        <Typography variant="body2" color="text.secondary" fontWeight={unread ? 600 : 400} sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexWrap: 'wrap' }}>
+                          <Box component="span">To:</Box>
+                          {recipients.length ? recipients.map((recipient, index) => <Box component="span" key={`${index}-${recipient.text}`} sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                            <MessageFaviconIcon favicon={message.recipientFavicons?.[recipient.domain]} darkMode={isDarkMode} />
+                            <Box component="span">{recipient.text}{index < recipients.length - 1 ? ',' : ''}</Box>
+                          </Box>) : 'me'}
                         </Typography>
                       </Box>
                     </Box>

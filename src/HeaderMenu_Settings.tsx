@@ -21,6 +21,7 @@ import { toast } from 'react-toastify';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import { getAuthedUser } from './services/gAuthApi';
 import LinkRulesDialog from './LinkRulesDialog';
+import ParticipantNamesDialog from './ParticipantNamesDialog';
 
 
 const SettingsMenu: React.FC = _ => {
@@ -28,6 +29,7 @@ const SettingsMenu: React.FC = _ => {
   const cache = useDataCache();
   const settings = useSettings();
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [participantNamesOpen, setParticipantNamesOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
   const onToggleOpen = (event: React.MouseEvent<HTMLElement>) => {
@@ -129,6 +131,32 @@ const SettingsMenu: React.FC = _ => {
 
       <Divider />
 
+      <MenuItem sx={{ justifyContent: 'space-between', gap: 2 }} onClick={() => settings.setThreadMessagesNewestFirst(!settings.threadMessagesNewestFirst)}>
+        <ListItemText primary="Newest messages first" secondary="Order within a thread" />
+        <Switch
+          size="small"
+          checked={settings.threadMessagesNewestFirst}
+          onClick={event => event.stopPropagation()}
+          onChange={event => settings.setThreadMessagesNewestFirst(event.target.checked)}
+          slotProps={{ input: { 'aria-label': 'Show newest messages first in threads' } }}
+        />
+      </MenuItem>
+
+      <Divider />
+
+      <MenuItem sx={{ justifyContent: 'space-between', gap: 2 }} onClick={() => settings.setShowActualThreadDates(!settings.showActualThreadDates)}>
+        <ListItemText primary="Show actual dates" secondary="Thread list; off shows relative dates" />
+        <Switch
+          size="small"
+          checked={settings.showActualThreadDates}
+          onClick={event => event.stopPropagation()}
+          onChange={event => settings.setShowActualThreadDates(event.target.checked)}
+          slotProps={{ input: { 'aria-label': 'Show actual dates in thread list' } }}
+        />
+      </MenuItem>
+
+      <Divider />
+
       <MenuItem sx={{ justifyContent: 'space-between', gap: 2 }} onClick={e => e.stopPropagation()}>
         <ListItemText primary="Polling Interval" secondary="Seconds; 0 disables polling" />
         <TextField
@@ -162,6 +190,8 @@ const SettingsMenu: React.FC = _ => {
 
           <MenuItem onClick={() => { onClose(); setRulesOpen(true); }}>Strip Embedded Redirects...</MenuItem>
           <Divider />
+          <MenuItem onClick={() => { onClose(); setParticipantNamesOpen(true); }}>Include Domains for Usernames...</MenuItem>
+          <Divider />
           <MenuItem onClick={onAuthTest}>Auth Test</MenuItem>
           <Divider />
           <MenuItem onClick={() => toast.info("fresh toast!")}>Toast Test</MenuItem>
@@ -169,6 +199,7 @@ const SettingsMenu: React.FC = _ => {
       </Paper>
     </Popper>
     <LinkRulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
+    <ParticipantNamesDialog open={participantNamesOpen} onClose={() => setParticipantNamesOpen(false)} />
   </>;
 };
 

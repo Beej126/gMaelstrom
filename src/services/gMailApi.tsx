@@ -4,13 +4,14 @@ import { getAuthedUser } from './gAuthApi';
 import { toast } from 'react-toastify';
 import type { gmail_v1 } from "googleapis"; //be SUPER CAREFUL to import only types ... without "type" it could severly expand the runtime bundle size!!
 import { StrictRequired } from '../helpers/typeHelpers';
+import type { MessageFavicon } from '../helpers/messageFavicon';
 
 // extend some base gmail API types to make some fields required that we always expect to be present so callers don't need to be littered with unecessary undefined checks to avoid lint errors
 type GLabelVisibility = 'labelShow' | 'labelShowIfUnread' | 'labelHide' | undefined;
 type GLabelType = "system" | "user";
 export type GLabel = StrictRequired<Pick<gmail_v1.Schema$Label, 'id' | 'name' | 'threadsUnread'>> & { type: GLabelType; labelListVisibility: GLabelVisibility; threadsTotal?: number | null };
 
-export type GMessage = StrictRequired<Pick<gmail_v1.Schema$Message, 'id' | 'threadId' | 'snippet' | 'labelIds'>> & gmail_v1.Schema$Message;
+export type GMessage = StrictRequired<Pick<gmail_v1.Schema$Message, 'id' | 'threadId' | 'snippet' | 'labelIds'>> & gmail_v1.Schema$Message & { favicon?: MessageFavicon; recipientFavicons?: Record<string, MessageFavicon> };
 export type GThread = StrictRequired<Pick<gmail_v1.Schema$Thread, 'id' | 'snippet'>> & gmail_v1.Schema$Thread;
 
 ///////////////////////////////////////////////////////////////////////////////////////////////////////////////////////////

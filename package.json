@@ -34,7 +34,8 @@
     "react-router-dom": "^7.5.2",
     "react-toastify": "^11.0.5",
     "rehype-raw": "^7.0.0",
-    "sorted-btree": "^2.1.0"
+    "sorted-btree": "^2.1.0",
+    "tldts": "6.1.86"
   },
   "devDependencies": {
     "@babel/core": "^7.28.6",

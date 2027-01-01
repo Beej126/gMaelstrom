@@ -4,6 +4,7 @@ import { gMailApiThreadBatchFetch } from '../gMailApiBatchFetch';
 import { GridRowSelectionModel } from '@mui/x-data-grid';
 import { buildThreadHeader, useThreadDetails } from './threadDetails';
 import { reconcileThreadList, SuppressedThreadState, getSelectedThreadReadAction, getThreadResultCount, updateThreadPageCache, updateThreadPageTokens, createEmptySelection, getSelectionIds } from './threadListHelpers';
+import { createMessageFaviconCache } from '../../helpers/messageFavicon';
 
 const stalePagedRequest = Symbol('stalePagedRequest');
 
@@ -29,11 +30,12 @@ export function useThreadListCache(pollingIntervalSeconds: number) {
   const [threadRefsCache, setThreadRefsCache] = useState<GThread[]>([]);
   const threadDetailsCache = useRef<Record<string, GMessage[]>>({});
   const threadHeaderDetailsCache = useRef<Record<string, GThreadHeader>>({});
+  const cacheMessageFavicon = useMemo(() => createMessageFaviconCache(), []);
   const inflightThreadHeaderIds = useRef<Set<string>>(new Set());
   const [threadPageTokens, setThreadPageTokens] = useState<Array<string | null>>([null]);
   const [totalThreads, setTotalThreads] = useState<number>(0);
   const [threadHeaderCacheVersion, setThreadHeaderCacheVersion] = useState(0);
-  const { messageAttachments, inlineAttachments, clearAttachments, getCachedThreadMessages } = useThreadDetails(threadDetailsCache, threadHeaderDetailsCache, setThreadHeaderCacheVersion);
+  const { messageAttachments, inlineAttachments, clearAttachments, getCachedThreadMessages } = useThreadDetails(threadDetailsCache, threadHeaderDetailsCache, setThreadHeaderCacheVersion, cacheMessageFavicon);
   const threadRefsCacheRef = useRef<GThread[]>([]);
   const threadPageTokensRef = useRef<Array<string | null>>([null]);
   const totalThreadsRef = useRef<number>(0);
@@ -161,6 +163,7 @@ export function useThreadListCache(pollingIntervalSeconds: number) {
     try {
       const headers = (await gMailApiThreadBatchFetch(missingIds))
         .map(buildThreadHeader)
+        .map(header => header ? { ...header, latestMessage: cacheMessageFavicon(header.latestMessage) } : null)
         .filter((thread): thread is GThreadHeader => thread !== null);
       requestScope.commit(() => {
         let updated = false;
@@ -175,7 +178,7 @@ export function useThreadListCache(pollingIntervalSeconds: number) {
     } finally {
       if (requestScope.isCurrent()) missingIds.forEach(threadId => inflightThreadHeaderIds.current.delete(threadId));
     }
-  }, [createPagedRequestScope]);
+  }, [cacheMessageFavicon, createPagedRequestScope]);
 
   const fetchThreads = useCallback(async (page: number, nextPageSize: number, force = false, quiet = false): Promise<void> => {
     if (nextPageSize === -1 || !selectedLabelId || movingSelectedThreadsRef.current || trashingSelectedThreadsRef.current || pendingSingleTrash.current.size) return;

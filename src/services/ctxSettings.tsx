@@ -11,6 +11,10 @@ export type ThreadListAutoSizeField = 'from' | 'subject' | 'date' | 'labels';
 export type ThreadListColumnWidths = Partial<Record<ThreadListAutoSizeField, number>>;
 
 interface SettingsContextType {
+  participantNames: string[];
+  setParticipantNames: (names: string[]) => void;
+  showActualThreadDates: boolean;
+  setShowActualThreadDates: (enabled: boolean) => void;
   cleanRedirectLinks: boolean;
   setCleanRedirectLinks: (enabled: boolean) => void;
   linkRules: LinkRule[];
@@ -39,12 +43,14 @@ export const useSettings = () => {
   return context;
 };
 
-export const SettingName = makeStringEnum([...['DARK_MODE', 'POLLING_INTERVAL_SECONDS', 'THREAD_MESSAGES_NEWEST_FIRST', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS', 'CLEAN_REDIRECT_LINKS', 'LINK_RULES'] as const]);
+export const SettingName = makeStringEnum([...['DARK_MODE', 'POLLING_INTERVAL_SECONDS', 'THREAD_MESSAGES_NEWEST_FIRST', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS', 'CLEAN_REDIRECT_LINKS', 'LINK_RULES', 'SHOW_ACTUAL_THREAD_DATES', 'PARTICIPANT_NAMES'] as const]);
 export type SettingNameType = EnumValue<typeof SettingName>;
 
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
+  const [participantNames, setParticipantNames] = useLocalStorageState<string[], SettingNameType>(SettingName.PARTICIPANT_NAMES, ['info', 'return']);
+  const [showActualThreadDates, setShowActualThreadDates] = useLocalStorageState<boolean, SettingNameType>(SettingName.SHOW_ACTUAL_THREAD_DATES, false);
   const [cleanRedirectLinks, setCleanRedirectLinks] = useLocalStorageState<boolean, SettingNameType>(SettingName.CLEAN_REDIRECT_LINKS, true);
   const [linkRules, setLinkRules] = useLocalStorageState<LinkRule[], SettingNameType>(SettingName.LINK_RULES, defaultLinkRules);
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
@@ -58,6 +64,8 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   return (
     <SettingsContext.Provider value={{
+      participantNames, setParticipantNames,
+      showActualThreadDates, setShowActualThreadDates,
       cleanRedirectLinks, setCleanRedirectLinks, linkRules, setLinkRules,
       darkMode,
       toggleDarkMode,

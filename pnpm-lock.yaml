@@ -56,6 +56,9 @@ importers:
       sorted-btree:
         specifier: ^2.1.0
         version: 2.1.0
+      tldts:
+        specifier: 6.1.86
+        version: 6.1.86
     devDependencies:
       '@babel/core':
         specifier: ^7.28.6

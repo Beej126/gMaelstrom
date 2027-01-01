@@ -14,10 +14,16 @@ import useMuiGridHelpers from './helpers/useMuiGridHelpers';
 import { GThreadHeader } from './services/gMailApi';
 import { ThreadListAutoSizeField, ThreadListColumnWidths, useSettings } from './services/ctxSettings';
 import { useUser } from './services/gAuthApi';
+import { formatParticipantAddress } from './helpers/participantNames';
+import SenderFavicon from './SenderFavicon';
 
 const emailRowHeight = 26;
 const MAX_VISIBLE_PARTICIPANTS = 5;
 const READ_ROW_OPACITY = 0.7;
+const formatThreadDate = (date: string, showActualDate: boolean): string => {
+  if (!date) return '';
+  return showActualDate ? new Date(date).toLocaleDateString() : formatDistanceToNow(date).replace(/^about\s+/, '~');
+};
 const THREAD_GRID_LOCALE_TEXT: Partial<GridLocaleText> = {
   paginationDisplayedRows: ({ from, to, count, estimated }) =>
     `${from}–${to} of ${count !== -1 ? count : estimated && estimated > to ? `~${estimated}` : `more than ${to}`}`,
@@ -63,13 +69,7 @@ const parseMailbox = (rawPart: string): ParsedMailbox => {
   return { name: trimmed };
 };
 
-const getAddressLocalPart = (address?: string): string => {
-  if (!address) return '';
-  const atIndex = address.indexOf('@');
-  return atIndex > 0 ? address.slice(0, atIndex) : address;
-};
-
-const getThreadParticipants = (thread: GThreadHeader, currentUserEmail?: string): string => {
+const getThreadParticipants = (thread: GThreadHeader, currentUserEmail: string | undefined, names: string[]): string => {
   const message = thread.latestMessage;
   const rawParticipants = ['from', 'to', 'cc']
     .flatMap(header => splitAddressHeader(getHeaderValue(message, header)));
@@ -87,7 +87,9 @@ const getThreadParticipants = (thread: GThreadHeader, currentUserEmail?: string)
       includesCurrentUser = true;
       return;
     }
-    const display = (participant.name || getAddressLocalPart(participant.address) || '').trim();
+    const localPart = participant.address?.slice(0, participant.address.lastIndexOf('@'));
+    const displayNameIsUsername = !!localPart && participant.name.toLowerCase() === localPart.toLowerCase();
+    const display = ((participant.name && !displayNameIsUsername) ? participant.name : formatParticipantAddress(participant.address, names)).trim();
     if (!display) return;
 
     const dedupeKey = normalizedAddress || display.toLowerCase();
@@ -200,14 +202,15 @@ const ThreadList: React.FC = () => {
     {
       field: 'from',
       headerName: 'From',
-      renderHeader: () => renderHeaderLabel('Participants', 'from'),
+      renderHeader: () => renderHeaderLabel('From', 'from'),
       ...(settings.threadListAutoSizeField === 'from' ? { flex: 1, minWidth: 150 } : { width: getStoredWidth('from') }),
-      valueGetter: (_unused, row) => getThreadParticipants(row, user?.email),
-      renderCell: params => (
-        <Box sx={{ opacity: params.row.hasUnread ? 1 : READ_ROW_OPACITY, fontWeight: params.row.hasUnread ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-          {getThreadParticipants(params.row, user?.email)}
-        </Box>
-      ),
+      valueGetter: (_unused, row) => getThreadParticipants(row, user?.email, settings.participantNames),
+      renderCell: params => {
+        return <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0, height: '100%', opacity: params.row.hasUnread ? 1 : READ_ROW_OPACITY, fontWeight: params.row.hasUnread ? 700 : 400 }}>
+          <SenderFavicon message={params.row.latestMessage} darkMode={settings.darkMode} />
+          <Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{getThreadParticipants(params.row, user?.email, settings.participantNames)}</Box>
+        </Box>;
+      },
       resizable: true,
     },
     {
@@ -285,13 +288,13 @@ const ThreadList: React.FC = () => {
       ...(settings.threadListAutoSizeField === 'date' ? { flex: 1, minWidth: 120 } : { width: getStoredWidth('date') }),
       valueGetter: (_unused, row) => {
         const date = getDate(row.latestMessage);
-        return date ? formatDistanceToNow(date).replace(/^about\s+/, '~') : '';
+        return formatThreadDate(date, settings.showActualThreadDates);
       },
       renderCell: params => {
         const date = getDate(params.row.latestMessage);
         return (
           <Box sx={{ opacity: params.row.hasUnread ? 1 : READ_ROW_OPACITY, fontWeight: params.row.hasUnread ? 700 : 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {date ? formatDistanceToNow(date).replace(/^about\s+/, '~') : ''}
+            {formatThreadDate(date, settings.showActualThreadDates)}
           </Box>
         );
       },
@@ -330,7 +333,7 @@ const ThreadList: React.FC = () => {
       },
       resizable: true,
     },
-  ], [selectedLabelId, labelNames, getStoredWidth, onTrashThread, renderHeaderLabel, settings.threadListAutoSizeField, user?.email]);
+  ], [selectedLabelId, labelNames, getStoredWidth, onTrashThread, renderHeaderLabel, settings.threadListAutoSizeField, settings.showActualThreadDates, settings.participantNames, settings.darkMode, user?.email]);
 
   const onRowClick = useCallback((params: GridRowParams<GThreadHeader>) => {
     if (cache.checkedRowIds.type === 'include' && cache.checkedRowIds.ids.size > 0) return;

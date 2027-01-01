@@ -33,6 +33,7 @@ export function useThreadDetails(
   threadDetailsCache: RefObject<Record<string, GMessage[]>>,
   threadHeaderDetailsCache: RefObject<Record<string, GThreadHeader>>,
   setThreadHeaderCacheVersion: Dispatch<SetStateAction<number>>,
+  cacheMessageFavicon: (message: GMessage) => GMessage,
 ) {
   const { messageAttachments, inlineAttachments, processEmailAttachments, clearAttachments } = useThreadAttachments();
   const syncThreadHeaderAttachmentState = useCallback((threadId: string, threadMessages: GMessage[]) => {
@@ -54,13 +55,13 @@ export function useThreadDetails(
   const getCachedThreadMessages = useCallback(async (threadId: string) => {
     let threadMessages = threadDetailsCache.current[threadId];
     if (!threadMessages) {
-      threadMessages = await gMailApi.getApiThreadMessages(threadId);
+      threadMessages = (await gMailApi.getApiThreadMessages(threadId)).map(cacheMessageFavicon);
       threadDetailsCache.current[threadId] = threadMessages;
       processEmailAttachments(threadMessages);
     }
     syncThreadHeaderAttachmentState(threadId, threadMessages);
     return threadMessages;
-  }, [processEmailAttachments, syncThreadHeaderAttachmentState, threadDetailsCache]);
+  }, [cacheMessageFavicon, processEmailAttachments, syncThreadHeaderAttachmentState, threadDetailsCache]);
 
   return { messageAttachments, inlineAttachments, clearAttachments, getCachedThreadMessages };
 }
