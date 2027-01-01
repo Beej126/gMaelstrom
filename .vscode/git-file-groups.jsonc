@@ -3,11 +3,7 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "run_dev.ps1": "uncategorized",
-    "src/services/gmailapibatchfetch.ts": "uncategorized",
-    "src/services/ctxlabelcache.tsx": "uncategorized",
-    "src/services/threads/ctxthreadcache.ts": "uncategorized",
-    "src/services/threads/threadactions.ts": "uncategorized"
+    "src/services/gmailapibatchfetch.ts": "uncategorized"
   },
   "auto_sync": true
 }
