@@ -3,23 +3,11 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "src/services/ctxsettings.tsx": "uncategorized",
-    "src/defaultlinkrules.json": "uncategorized",
-    "src/helpers/linkrules.ts": "uncategorized",
-    "src/helpers/renderemailhtml.ts": "uncategorized",
-    "src/threaddetail.tsx": "uncategorized",
-    "src/headermenu_settings.tsx": "uncategorized",
-    "tests/linkrules.test.mjs": "uncategorized",
-    "src/linkrulesdialog.tsx": "uncategorized",
-    "cypress/e2e/email_layout_visual.cy.ts": "uncategorized",
-    "src/helpers/emailparser.ts": "uncategorized",
-    "src/header.tsx": "uncategorized",
-    "package.json": "uncategorized",
-    "pnpm-lock.yaml": "uncategorized",
-    "src/helpers/pdfattachments.ts": "uncategorized",
-    "tests/pdfattachments.test.mjs": "uncategorized",
-    "readme.png": "uncategorized",
-    "readme.md": "uncategorized"
+    "run_dev.ps1": "uncategorized",
+    "src/services/gmailapibatchfetch.ts": "uncategorized",
+    "src/services/ctxlabelcache.tsx": "uncategorized",
+    "src/services/threads/ctxthreadcache.ts": "uncategorized",
+    "src/services/threads/threadactions.ts": "uncategorized"
   },
   "auto_sync": true
 }

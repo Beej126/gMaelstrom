@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import gMailApi, { GMessage, GThread, GThreadHeader } from '../gMailApi';
-import { gmailApiThreadBatchFetch } from '../gMailApiBatchFetch';
+import { gMailApiThreadBatchFetch } from '../gMailApiBatchFetch';
 import { GridRowSelectionModel } from '@mui/x-data-grid';
 import { buildThreadHeader, useThreadDetails } from './threadDetails';
 import { reconcileThreadList, SuppressedThreadState, getSelectedThreadReadAction, getThreadResultCount, updateThreadPageCache, updateThreadPageTokens, createEmptySelection, getSelectionIds } from './threadListHelpers';
@@ -159,7 +159,7 @@ export function useThreadListCache(pollingIntervalSeconds: number) {
     const previousHeaders = new Map(missingIds.map(id => [id, threadHeaderDetailsCache.current[id]]));
     missingIds.forEach(threadId => inflightThreadHeaderIds.current.add(threadId));
     try {
-      const headers = (await gmailApiThreadBatchFetch(missingIds))
+      const headers = (await gMailApiThreadBatchFetch(missingIds))
         .map(buildThreadHeader)
         .filter((thread): thread is GThreadHeader => thread !== null);
       requestScope.commit(() => {

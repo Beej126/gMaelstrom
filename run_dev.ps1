@@ -6,7 +6,11 @@ function Assert-Tool ([string]$Name, [ScriptBlock]$Install, [string]$MinVer) {
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
         Write-Host "Installing $Name..." -ForegroundColor Yellow
         & $Install
-        $env:Path = [Environment]::GetEnvironmentVariable("Path","User") + ";" + [Environment]::GetEnvironmentVariable("Path","Machine")
+        # Keep session entries (notably fnm's active Node path) when refreshing PATH.
+        $env:Path += ";" + [Environment]::GetEnvironmentVariable("Path","User") + ";" + [Environment]::GetEnvironmentVariable("Path","Machine")
+        if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
+            throw "$Name is still unavailable after installation. Check the installer output and PATH."
+        }
     }
     if ($MinVer) {
         $curVer = ([regex]::Match((& $Name --version 2>&1), '\d+(\.\d+)+')).Value
@@ -24,8 +28,14 @@ if (-not $env:FNM_MULTISHELL_PATH) {
     fnm env --use-on-cd | Out-String | Invoke-Expression
 }
 
-# Ensure Node & pnpm via fnm / native installer
-Assert-Tool "node"  { fnm install lts; fnm use lts }
+# Use the version pinned by the project, even if another Node is on PATH.
+$nodeVersion = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '.node-version') -Raw).Trim()
+if (-not $nodeVersion) { throw '.node-version is empty.' }
+fnm use --install-if-missing $nodeVersion
+if ($LASTEXITCODE -ne 0) { throw "Could not install or select Node $nodeVersion with fnm." }
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw "Node $nodeVersion is not available on PATH after fnm initialization." }
+
+# Ensure pnpm via the native installer.
 Assert-Tool "pnpm"  { iwr https://get.pnpm.io/install.ps1 | iex }
 
 # --- SSL DEV CERTIFICATES ---

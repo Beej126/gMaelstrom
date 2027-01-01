@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import gMailApi, { GLabel } from './gMailApi';
-import { gmailApiLabelBatchFetch } from './gMailApiBatchFetch';
+import { gMailApiLabelBatchFetch } from './gMailApiBatchFetch';
 import { SettingName } from './ctxSettings';
 import { getFromLocalStorage, saveToLocalStorage } from '../helpers/browserStorage';
 import { useXCollectionState } from '../helpers/XCollection';
@@ -51,7 +51,7 @@ export function useLabelCache(pollingIntervalSeconds: number, coordination: Labe
         const gmailLabels = await gMailApi.getApiLabels();
         if (cancelled) return;
 
-        const detailedLabels = await gmailApiLabelBatchFetch(gmailLabels.map(label => label.id));
+        const detailedLabels = await gMailApiLabelBatchFetch(gmailLabels.map(label => label.id));
         if (cancelled) return;
 
         labelCollection.setEntries(buildExtendedLabels(
@@ -189,7 +189,7 @@ export function useLabelCache(pollingIntervalSeconds: number, coordination: Labe
       const versions = new Map(ids.map(id => [id, labelCountVersions.current[id] ?? 0]));
       labelPollingInFlight.current = true;
       try {
-        const refreshed = await gmailApiLabelBatchFetch(ids);
+        const refreshed = await gMailApiLabelBatchFetch(ids);
         if (cancelled) return;
         refreshed.forEach(label => {
           const current = labelCollectionRef.current.byId(label.id);

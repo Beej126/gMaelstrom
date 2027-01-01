@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import gMailApi, { GMessage } from '../gMailApi';
-import { gmailApiLabelBatchFetch, gmailApiTrashThreads, gmailApiMoveThreads, gmailApiMarkThreadsAsRead } from '../gMailApiBatchFetch';
+import { gMailApiLabelBatchFetch, gMailApiTrashThreads, gMailApiMoveThreads, gMailApiMarkThreadsAsRead } from '../gMailApiBatchFetch';
 import { GridRowSelectionModel } from '@mui/x-data-grid';
 import { SuppressedThreadState, getSelectionIds } from './threadListHelpers';
 import { toast } from 'react-toastify';
@@ -95,7 +95,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
       const affectedLabelIds = Array.from(new Set([sourceLabelId, 'TRASH', ...(existingThreadHeader?.labelIds ?? [])]));
       affectedLabelIds.forEach(id => { labelCountVersions.current[id] = (labelCountVersions.current[id] ?? 0) + 1; });
       const versions = new Map(affectedLabelIds.map(id => [id, labelCountVersions.current[id]]));
-      void gmailApiLabelBatchFetch(affectedLabelIds).then(refreshed => refreshed.forEach(label => {
+      void gMailApiLabelBatchFetch(affectedLabelIds).then(refreshed => refreshed.forEach(label => {
         const current = labelCollectionRef.current.byId(label.id);
         if (current && !deletedLabelIds.current.has(label.id) && labelCountVersions.current[label.id] === versions.get(label.id)) {
           labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread ?? current.unreadThreadCount, threadCount: label.threadsTotal ?? current.threadCount });
@@ -163,7 +163,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
 
     let succeeded = 0;
     try {
-      await gmailApiMarkThreadsAsRead(ids, asRead, results => {
+      await gMailApiMarkThreadsAsRead(ids, asRead, results => {
         const successfulIds = results.filter(result => result.success).map(result => result.id);
         succeeded += successfulIds.length;
         successfulIds.forEach(threadId => setCachedThreadReadState(threadId, asRead));
@@ -190,7 +190,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
     let succeeded = 0;
     let failed = 0;
     try {
-      await gmailApiTrashThreads(ids, results => {
+      await gMailApiTrashThreads(ids, results => {
         const successfulIds = results.filter(result => result.success).map(result => result.id);
         const readFailed = results.filter(result => result.readFailed).length;
         if (readFailed) toast.error(`${readFailed} trashed ${readFailed === 1 ? 'thread could' : 'threads could'} not be marked as read.`);
@@ -233,7 +233,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
       if (succeeded) {
         const labelIds = Array.from(affectedLabels);
         const versions = new Map(labelIds.map(id => [id, labelCountVersions.current[id] ?? 0]));
-        void gmailApiLabelBatchFetch(labelIds).then(labels => labels.forEach(label => {
+        void gMailApiLabelBatchFetch(labelIds).then(labels => labels.forEach(label => {
           const current = labelCollectionRef.current.byId(label.id);
           if (current && !deletedLabelIds.current.has(label.id) && typeof label.threadsUnread === 'number' && (labelCountVersions.current[label.id] ?? 0) === versions.get(label.id)) {
             labelCollectionRef.current.patchItem(current, { unreadThreadCount: label.threadsUnread, threadCount: label.threadsTotal ?? current.threadCount });
@@ -268,7 +268,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
     const requestScope = createPagedRequestScope();
     const movedIds: string[] = [];
     try {
-      await gmailApiMoveThreads(ids, sourceLabelId, targetLabelId, results => {
+      await gMailApiMoveThreads(ids, sourceLabelId, targetLabelId, results => {
         movedIds.push(...results.filter(result => result.success).map(result => result.id));
       });
     } catch (error) {
@@ -315,7 +315,7 @@ export function useThreadActions(cache: ReturnType<typeof useThreadListCache>, l
         }
         const labelIds = [sourceLabelId, targetLabelId];
         const versions = new Map(labelIds.map(id => [id, labelCountVersions.current[id] ?? 0]));
-        void gmailApiLabelBatchFetch(labelIds).then(labels => {
+        void gMailApiLabelBatchFetch(labelIds).then(labels => {
           labels.forEach(label => {
             const current = labelCollectionRef.current.byId(label.id);
             if (current && typeof label.threadsUnread === 'number' && (labelCountVersions.current[label.id] ?? 0) === versions.get(label.id)) {
