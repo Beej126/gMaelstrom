@@ -19,7 +19,6 @@ import MenuSettings from './HeaderMenu_Settings';
 import MarkEmailUnreadIcon from '@mui/icons-material/MarkEmailUnread';
 import MarkEmailReadIcon from '@mui/icons-material/MarkEmailRead';
 import RefreshIcon from '@mui/icons-material/Refresh';
-import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import { useMatch, useNavigate } from 'react-router-dom';
 import DeleteOutlineIcon from '@mui/icons-material/DeleteOutline';
@@ -160,16 +159,6 @@ const Header: React.FC<{ calendarOpen: boolean; onToggleCalendar: () => void; on
     >
       {inThreadDetailView ? (
         <>
-          <span title="Return to thread list">
-            <IconButton
-              aria-label="Return to thread list"
-              size="small"
-              onClick={() => navigate('/')}
-            >
-              <ArrowBackIcon />
-            </IconButton>
-          </span>
-
           <span title="Add thread to calendar">
             <IconButton aria-label="Add thread to calendar" size="small" onClick={() => currentThreadId && onAddToCalendar(currentThreadId)}>
               <EventNoteIcon />

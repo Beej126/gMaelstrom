@@ -27,6 +27,7 @@
     "@mui/x-data-grid": "^8.22.1",
     "date-fns": "^4.1.0",
     "mammoth": "^1.12.1",
+    "pdf-lib": "^1.17.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",

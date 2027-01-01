@@ -4,11 +4,17 @@ import React, { createContext, useContext } from 'react';
 import { EnumValue, makeStringEnum } from '../helpers/typeHelpers';
 import { useLocalStorageState } from '../helpers/useStorageState';
 import { getFromLocalStorage } from '../helpers/browserStorage';
+import defaultLinkRules from '../defaultLinkRules.json';
+import type { LinkRule } from '../helpers/linkRules';
 
 export type ThreadListAutoSizeField = 'from' | 'subject' | 'date' | 'labels';
 export type ThreadListColumnWidths = Partial<Record<ThreadListAutoSizeField, number>>;
 
 interface SettingsContextType {
+  cleanRedirectLinks: boolean;
+  setCleanRedirectLinks: (enabled: boolean) => void;
+  linkRules: LinkRule[];
+  setLinkRules: (rules: LinkRule[]) => void;
   darkMode: boolean;
   toggleDarkMode: () => void;
 
@@ -33,12 +39,14 @@ export const useSettings = () => {
   return context;
 };
 
-export const SettingName = makeStringEnum([...['DARK_MODE', 'POLLING_INTERVAL_SECONDS', 'THREAD_MESSAGES_NEWEST_FIRST', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS'] as const]);
+export const SettingName = makeStringEnum([...['DARK_MODE', 'POLLING_INTERVAL_SECONDS', 'THREAD_MESSAGES_NEWEST_FIRST', 'SYSTEM_LABEL_VISIBILITY', 'LABEL_ORDER', 'THREAD_LIST_AUTO_SIZE_FIELD', 'THREAD_LIST_COLUMN_WIDTHS', 'CLEAN_REDIRECT_LINKS', 'LINK_RULES'] as const]);
 export type SettingNameType = EnumValue<typeof SettingName>;
 
 
 export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
 
+  const [cleanRedirectLinks, setCleanRedirectLinks] = useLocalStorageState<boolean, SettingNameType>(SettingName.CLEAN_REDIRECT_LINKS, true);
+  const [linkRules, setLinkRules] = useLocalStorageState<LinkRule[], SettingNameType>(SettingName.LINK_RULES, defaultLinkRules);
   const prefersDarkMode = useMediaQuery('(prefers-color-scheme: dark)');
   const [darkMode, setDarkMode] = useLocalStorageState<boolean, SettingNameType>(SettingName.DARK_MODE, prefersDarkMode);
   const toggleDarkMode = () => setDarkMode(!darkMode);
@@ -50,6 +58,7 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   return (
     <SettingsContext.Provider value={{
+      cleanRedirectLinks, setCleanRedirectLinks, linkRules, setLinkRules,
       darkMode,
       toggleDarkMode,
 
@@ -70,3 +79,4 @@ export const SettingsProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
 };
+

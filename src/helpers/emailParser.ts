@@ -275,6 +275,19 @@ const hasExplicitButtonOnBackground = (node: HTMLElement, background: string): b
   });
 };
 
+// Some buttons put both colors on a block inside the link, with padding on a
+// nested span. Keep this limited to an isolated, visibly padded link label.
+const hasButtonLabelColors = (node: HTMLElement, foreground: string, background: string): boolean => {
+  const link = node.closest('a[href]');
+  const normalize = (text: string | null) => (text || '').replace(/\s+/g, ' ').trim();
+  if (!link || !normalize(node.textContent) || normalize(link.textContent) !== normalize(node.textContent)) return false;
+  if (!['block', 'inline-block'].includes(node.style.display)) return false;
+  if (!hasReadableEmailColorPair(foreground, background, 3)) return false;
+  return [node, ...Array.from(node.querySelectorAll<HTMLElement>('*'))].some(element =>
+    [element.style.paddingTop, element.style.paddingRight, element.style.paddingBottom, element.style.paddingLeft]
+      .some(value => parseFloat(value) > 0));
+};
+
 // Process email content for dark mode compatibility
 export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: boolean, darkBackground = '#262626'): string => {
   if (!isDarkMode || !htmlContent) return htmlContent;
@@ -310,6 +323,8 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
       const preservePair = node.tagName !== 'IMG' && hasReadableEmailColorPair(originalColor, originalBackground);
       const preserveButtonFill = !preservePair && node.tagName !== 'IMG' &&
         hasExplicitButtonOnBackground(node, originalBackground);
+      const preserveButtonLabel = !preservePair && node.tagName !== 'IMG' &&
+        hasButtonLabelColors(node, originalColor, originalBackground);
       const preserveInheritedColor = !!inheritedColoredBackground && !!originalColor &&
         hasReadableEmailColorPair(originalColor, inheritedColoredBackground, inheritedContrast);
       const background = node.tagName === 'IMG' ? '' : darkEmailSurfaceColor(originalBackground);
@@ -324,8 +339,9 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
         childColoredBackground = originalBackground;
         childContrast = 4.5;
         childSurface = originalBackground;
-      } else if (preserveButtonFill) {
+      } else if (preserveButtonFill || preserveButtonLabel) {
         node.style.setProperty('background-color', originalBackground, backgroundPriority);
+        if (preserveButtonLabel) node.style.setProperty('color', originalColor, colorPriority);
         childColoredBackground = originalBackground;
         childContrast = 3;
         childSurface = originalBackground;
@@ -336,7 +352,7 @@ export const processEmailContentForDarkMode = (htmlContent: string, isDarkMode: 
       } else if (preserveInheritedColor) {
         node.style.setProperty('color', originalColor, colorPriority);
       }
-      if (!preservePair && !preserveInheritedColor) {
+      if (!preservePair && !preserveButtonLabel && !preserveInheritedColor) {
         const adaptedColor = adaptEmailTextColor(originalColor, childSurface);
         if (adaptedColor) node.style.setProperty('color', adaptedColor, colorPriority);
       }

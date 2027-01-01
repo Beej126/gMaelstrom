@@ -2,11 +2,16 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Avatar,
+  Alert,
   Box,
   Button,
   Chip,
   CircularProgress,
   Divider,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   IconButton,
   Paper,
   Typography,
@@ -25,6 +30,8 @@ import DownloadIcon from '@mui/icons-material/Download';
 import ImageIcon from '@mui/icons-material/Image';
 import DescriptionIcon from '@mui/icons-material/Description';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
+import PrintIcon from '@mui/icons-material/Print';
+import { toast } from 'react-toastify';
 import AttachmentViewer, { getAttachmentPreviewKind } from './AttachmentViewer';
 import styles from './ThreadDetail.module.scss';
 import { renderEmailHtml } from './helpers/renderEmailHtml';
@@ -43,7 +50,9 @@ import {
   replaceInlineAttachments,
   splitQuotedEmailContent,
   decodeBase64ToArrayBuffer,
+  decodeBase64ToBytes,
 } from './helpers/emailParser';
+import { addPdfAttachments } from './helpers/pdfAttachments';
 import { getApiAttachmentData, GMessage, markApiThreadAsRead } from './services/gMailApi';
 import { useSettings } from './services/ctxSettings';
 
@@ -92,10 +101,11 @@ interface AttachmentChipRowProps {
 
 const EmailHtml: React.FC<{ html: string; color: string; linkColor: string; isDarkMode: boolean }> = ({ html, color, linkColor, isDarkMode }) => {
   const hostRef = useRef<HTMLDivElement>(null);
+  const { cleanRedirectLinks, linkRules } = useSettings();
 
   useEffect(() => {
-    if (hostRef.current) renderEmailHtml(hostRef.current, html, isDarkMode);
-  }, [html, isDarkMode]);
+    if (hostRef.current) renderEmailHtml(hostRef.current, html, isDarkMode, cleanRedirectLinks ? linkRules : []);
+  }, [html, isDarkMode, cleanRedirectLinks, linkRules]);
 
   return (
     <div
@@ -383,6 +393,10 @@ const ThreadDetail: React.FC = () => {
   const [threadMessages, setThreadMessages] = useState<GMessage[]>([]);
   const [attachmentState, setAttachmentState] = useState<Record<string, AttachmentState>>({});
   const [openViewers, setOpenViewers] = useState<OpenThreadAttachmentViewer[]>([]);
+  const [printing, setPrinting] = useState(false);
+  const [pdfDialogOpen, setPdfDialogOpen] = useState(false);
+  const [embeddingPdf, setEmbeddingPdf] = useState(false);
+  const [pdfError, setPdfError] = useState('');
   const autoMarkedThreadIds = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -571,33 +585,222 @@ const ThreadDetail: React.FC = () => {
   }
 
   const showThreadHeader = orderedMessages.length > 1;
+  const closePdfDialog = () => {
+    if (embeddingPdf) return;
+    setPdfDialogOpen(false);
+    setPdfError('');
+  };
+
+  const embedAttachments = async (pdfFile: File) => {
+    setEmbeddingPdf(true);
+    setPdfError('');
+    try {
+      const pdfBytes = await pdfFile.arrayBuffer();
+      const attachments = [];
+      for (const attachment of threadAttachments) {
+        const data = attachment.data !== undefined ? attachment.data : await fetchAttachmentData(attachment);
+        if (data === undefined) throw new Error(`Could not load attachment: ${attachment.filename}`);
+        attachments.push({ name: attachment.filename, mimeType: attachment.mimeType, data: decodeBase64ToBytes(data) });
+      }
+      const output = await addPdfAttachments(pdfBytes, attachments);
+      const url = URL.createObjectURL(new Blob([new Uint8Array(output).buffer], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${pdfFile.name.replace(/\.pdf$/i, '')} - with attachments.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setPdfDialogOpen(false);
+      toast.success('PDF with attachments downloaded.');
+    } catch (embedError) {
+      console.error('Failed to add attachments to PDF:', embedError);
+      setPdfError(embedError instanceof Error ? embedError.message : 'Could not add attachments to this PDF.');
+    } finally {
+      setEmbeddingPdf(false);
+    }
+  };
+
+  const printThread = async () => {
+    setPrinting(true);
+    let frame: HTMLIFrameElement | undefined;
+    let restoreTitle: (() => void) | undefined;
+    try {
+      const messages = await Promise.all(messagesForDisplay.map(async message => {
+        let html = extractHtmlContent(message.payload!);
+        if (!html && message.snippet) {
+          const text = document.createElement('p');
+          text.textContent = `${message.snippet}...`;
+          html = text.outerHTML;
+        }
+        if (!html) html = '<p>No content available</p>';
+        if (message.id && inlineAttachments.has(message.id)) {
+          html = await replaceInlineAttachments(html, inlineAttachments.get(message.id) || {}, getApiAttachmentData);
+        }
+        return { message, html };
+      }));
+
+      frame = document.createElement('iframe');
+      frame.title = 'Print thread';
+      frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:800px;height:600px;border:0';
+      document.body.appendChild(frame);
+      const printDocument = frame.contentDocument;
+      const printWindow = frame.contentWindow;
+      if (!printDocument || !printWindow) throw new Error('Could not create print view');
+      const printTitle = getSubject(latestMessage)?.trim() || 'Email thread';
+      printDocument.title = printTitle;
+      const style = printDocument.createElement('style');
+      style.textContent = `
+        body { font: 14px Arial, sans-serif; color: #111; margin: 20px; }
+        article { border-bottom: 1px solid #aaa; padding-bottom: 20px; margin-bottom: 24px; }
+        h1 { font-size: 20px; margin: 0 0 12px; overflow-wrap: anywhere; }
+        .details { margin-bottom: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+        .details div { margin: 2px 0; }
+      `;
+      printDocument.head.appendChild(style);
+      const images: HTMLImageElement[] = [];
+      for (const { message, html } of messages) {
+        const article = printDocument.createElement('article');
+        const title = printDocument.createElement('h1');
+        title.textContent = getSubject(message) || '(No subject)';
+        article.appendChild(title);
+        const details = printDocument.createElement('div');
+        details.className = 'details';
+        const sender = getFromParts(message);
+        const date = getDate(message);
+        const attachments = message.id ? messageAttachments.get(message.id) ?? [] : [];
+        for (const line of [
+          `From: ${sender.name || sender.address || 'Unknown Sender'}${sender.name && sender.address && sender.name !== sender.address ? ` (${sender.address})` : ''}`,
+          `To: ${getTo(message).join(', ') || 'me'}`,
+          date ? `Date: ${formatDate(new Date(date))}` : '',
+          attachments.length ? `Attachments: ${attachments.map(attachment => attachment.filename).join(', ')}` : '',
+        ]) {
+          if (!line) continue;
+          const row = printDocument.createElement('div');
+          row.textContent = line;
+          details.appendChild(row);
+        }
+        article.appendChild(details);
+        const host = printDocument.createElement('div');
+        article.appendChild(host);
+        printDocument.body.appendChild(article);
+        renderEmailHtml(host, html, false, settings.cleanRedirectLinks ? settings.linkRules : []);
+        images.push(...Array.from(host.shadowRoot?.querySelectorAll('img') ?? []));
+      }
+      await Promise.race([
+        Promise.all(images.map(image => image.complete ? Promise.resolve() : new Promise<void>(resolve => {
+          image.addEventListener('load', () => resolve(), { once: true });
+          image.addEventListener('error', () => resolve(), { once: true });
+        }))),
+        new Promise<void>(resolve => setTimeout(resolve, 5000)),
+      ]);
+      const printFrame = frame;
+      const previousTitle = document.title;
+      document.title = printTitle;
+      restoreTitle = () => {
+        if (document.title === printTitle) document.title = previousTitle;
+      };
+      printWindow.addEventListener('afterprint', () => {
+        restoreTitle?.();
+        printFrame.remove();
+        if (threadAttachments.length) {
+          setPdfError('');
+          setPdfDialogOpen(true);
+        }
+      }, { once: true });
+      printWindow.focus();
+      printWindow.print();
+    } catch (printError) {
+      restoreTitle?.();
+      frame?.remove();
+      console.error('Failed to prepare thread for printing:', printError);
+      toast.error('Could not prepare this thread for printing.');
+    } finally {
+      setPrinting(false);
+    }
+  };
+
+  const threadActions = (
+    <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, flexShrink: 0 }}>
+    <IconButton
+      aria-label="Return to thread list"
+      title="Return to thread list"
+      size="small"
+      onClick={() => navigate('/')}
+      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover', flexShrink: 0 }}
+    >
+      <ArrowBackIcon fontSize="small" />
+    </IconButton>
+    <IconButton
+      aria-label="Print thread"
+      title="Print thread or save as PDF"
+      size="small"
+      disabled={printing}
+      onClick={() => void printThread()}
+      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover' }}
+    >
+      <PrintIcon fontSize="small" />
+    </IconButton>
+    <IconButton
+      aria-label="Reply"
+      title="Reply"
+      size="small"
+      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover' }}
+    >
+      <ReplyIcon fontSize="small" />
+    </IconButton>
+    <IconButton
+      aria-label="Forward"
+      title="Forward"
+      size="small"
+      sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, bgcolor: 'action.hover' }}
+    >
+      <ForwardIcon fontSize="small" />
+    </IconButton>
+    </Box>
+  );
 
   return (
     <Box sx={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div className="email-list-container" style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
-        <Box
-          sx={{
-            flexGrow: 1,
-            height: '100%',
-            minHeight: 0,
-            overflowY: 'auto',
-            maxHeight: '100%',
-            p: 0,
-            bgcolor: theme.palette.mode === 'dark' ? theme.palette.background.default : '#f5f5f5',
-          }}
-        >
+      <Dialog open={pdfDialogOpen} onClose={closePdfDialog} fullWidth maxWidth="sm">
+        <DialogTitle>Add attachments to your PDF?</DialogTitle>
+        <DialogContent>
+          <Typography sx={{ mb: 2 }}>If you saved the thread as a PDF, choose it here to create a new copy containing all {threadAttachments.length} original attachment{threadAttachments.length === 1 ? '' : 's'}. You can skip this if you printed or cancelled.</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Open the resulting PDF in a viewer that supports embedded attachments to access the files.</Typography>
+          {pdfError && <Alert severity="error" sx={{ mb: 2 }}>{pdfError}</Alert>}
+          <Button variant="contained" component="label" disabled={embeddingPdf}>
+            Choose PDF
+            <input type="file" accept="application/pdf,.pdf" hidden onChange={event => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (file) void embedAttachments(file);
+            }} />
+          </Button>
+          {embeddingPdf && <Typography variant="body2" sx={{ mt: 1 }}>Adding attachments…</Typography>}
+        </DialogContent>
+        <DialogActions>
+          <Button variant="outlined" onClick={closePdfDialog} disabled={embeddingPdf} sx={{ bgcolor: 'action.hover' }}>Skip</Button>
+        </DialogActions>
+      </Dialog>
+      <div className="email-list-container" style={{ flex: 1, minHeight: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
           {showThreadHeader && (
             <Paper
               elevation={0}
               sx={{
                 p: 1,
-                mb: 2,
+                flexShrink: 0,
+                maxHeight: '40%',
+                overflowY: 'auto',
+                borderBottom: `1px solid ${theme.palette.divider}`,
                 backgroundColor: theme.palette.background.paper,
               }}
             >
-              <Typography variant="h5" fontWeight="600">
-                {getSubject(latestMessage) || '(No subject)'}
-              </Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                {threadActions}
+                <Typography variant="h5" fontWeight="600" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                  {getSubject(latestMessage) || '(No subject)'}
+                </Typography>
+              </Box>
               <Box sx={{ mt: 1, display: 'flex', alignItems: 'center', gap: 0.75 }}>
                 <Typography variant="body2" color="text.secondary">
                   {orderedMessages.length} messages in this thread
@@ -628,6 +831,15 @@ const ThreadDetail: React.FC = () => {
             </Paper>
           )}
 
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            overflowY: 'auto',
+            p: 0,
+            bgcolor: theme.palette.mode === 'dark' ? theme.palette.background.default : '#f5f5f5',
+          }}
+        >
           {messagesForDisplay.map(message => {
             const unread = !isRead(message);
             const { name: parsedSenderName, address: senderAddress } = getFromParts(message);
@@ -653,7 +865,16 @@ const ThreadDetail: React.FC = () => {
                   backgroundColor: theme.palette.background.paper,
                 }}
               >
-                <Box sx={{ mb: 2 }}>
+                <Box sx={{ position: 'sticky', top: 0, zIndex: 1, mx: -1, mt: -1, px: 1, pt: 1, mb: 2, pb: 2, backgroundColor: theme.palette.background.paper, maxHeight: '45vh', overflowY: 'auto' }}>
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, mb: 1 }}>
+                    {!showThreadHeader && threadActions}
+                    <Typography variant="h6" fontWeight={unread ? 700 : 500} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+                      {getSubject(message) || '(No subject)'}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" fontWeight={unread ? 600 : 400} sx={{ flexShrink: 0, ml: 'auto' }}>
+                      {messageDate ? formatDate(new Date(messageDate)) : ''}
+                    </Typography>
+                  </Box>
                   <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, mb: 1 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center' }}>
                       <Avatar sx={{ mr: 2, bgcolor: theme.palette.primary.main }}>
@@ -678,14 +899,7 @@ const ThreadDetail: React.FC = () => {
                       </Box>
                     </Box>
 
-                    <Typography variant="body2" color="text.secondary" fontWeight={unread ? 600 : 400}>
-                      {messageDate ? formatDate(new Date(messageDate)) : ''}
-                    </Typography>
                   </Box>
-
-                  <Typography variant="body1" fontWeight={unread ? 700 : 500}>
-                    {getSubject(message) || '(No subject)'}
-                  </Typography>
 
                   {!!messageAttachmentChips.length && (
                     <Box sx={{ mt: 1.25 }}>
@@ -699,9 +913,8 @@ const ThreadDetail: React.FC = () => {
                       />
                     </Box>
                   )}
+                  <Divider sx={{ mt: 2 }} />
                 </Box>
-
-                <Divider sx={{ my: 2 }} />
 
                 <EmailContent
                   email={message}
@@ -712,24 +925,6 @@ const ThreadDetail: React.FC = () => {
               </Paper>
             );
           })}
-
-          <Paper
-            elevation={0}
-            sx={{
-              p: 1,
-              backgroundColor: theme.palette.background.paper,
-            }}
-          >
-            <Box sx={{ display: 'flex', gap: 1 }}>
-              <Button variant="contained" startIcon={<ReplyIcon />} size="medium">
-                Reply
-              </Button>
-
-              <Button variant="outlined" startIcon={<ForwardIcon />} size="medium">
-                Forward
-              </Button>
-            </Box>
-          </Paper>
 
           {openViewers.map(viewer => (
             <AttachmentViewer

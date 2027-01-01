@@ -20,12 +20,14 @@ import { useSettings } from './services/ctxSettings';
 import { toast } from 'react-toastify';
 import { useDataCache } from './services/ctxLabelAndThreadCoordinator';
 import { getAuthedUser } from './services/gAuthApi';
+import LinkRulesDialog from './LinkRulesDialog';
 
 
 const SettingsMenu: React.FC = _ => {
 
   const cache = useDataCache();
   const settings = useSettings();
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
 
   const onToggleOpen = (event: React.MouseEvent<HTMLElement>) => {
@@ -97,8 +99,12 @@ const SettingsMenu: React.FC = _ => {
       sx={{ zIndex: theme => theme.zIndex.modal }}
     >
       <Paper elevation={8}>
-        <MenuList>
-          <Box px={2} py={1}>
+        <MenuList dense disablePadding sx={{
+          pb: 0.5,
+          '& .MuiMenuItem-root': { py: 0.5 },
+          '& .MuiDivider-root, & .MuiMenuItem-root + .MuiDivider-root': { my: 0.5, minHeight: 0 },
+        }}>
+          <Box px={2} py={0.5}>
             <Typography variant="subtitle1">Settings</Typography>
           </Box>
 
@@ -106,7 +112,11 @@ const SettingsMenu: React.FC = _ => {
 
       <MenuItem
         onClick={onToggleDarkMode} // it seems nice to have the whole menu item clickable versus needing to click the toggle widget specifically
-        sx={{ justifyContent: 'space-between' }}
+        sx={{
+          justifyContent: 'space-between',
+          '&&': { minHeight: 0, pt: 0.5, pb: 0.25 },
+          '& .MuiListItemText-root': { my: 0 },
+        }}
       >
         <Box display="flex" alignItems="center">
           <ListItemIcon>
@@ -114,10 +124,10 @@ const SettingsMenu: React.FC = _ => {
           </ListItemIcon>
           <ListItemText>{settings.darkMode ? 'Dark Mode' : 'Light Mode'}</ListItemText>
         </Box>
-        <Switch checked={settings.darkMode} onChange={onToggleDarkMode} />
+        <Switch size="small" checked={settings.darkMode} onChange={onToggleDarkMode} />
       </MenuItem>
 
-      <Divider sx={{ my: 0, minHeight: 0 }} />
+      <Divider />
 
       <MenuItem sx={{ justifyContent: 'space-between', gap: 2 }} onClick={e => e.stopPropagation()}>
         <ListItemText primary="Polling Interval" secondary="Seconds; 0 disables polling" />
@@ -141,7 +151,7 @@ const SettingsMenu: React.FC = _ => {
         />
       </MenuItem>
 
-      <Divider sx={{ my: 0, minHeight: 0 }} />
+      <Divider />
 
       {/* <MenuItem onClick={onUnignoreAllWarnings}>
         <ListItemIcon>
@@ -150,12 +160,17 @@ const SettingsMenu: React.FC = _ => {
         <ListItemText>Un-Ignore All Warnings</ListItemText>
       </MenuItem> */}
 
+          <MenuItem onClick={() => { onClose(); setRulesOpen(true); }}>Strip Embedded Redirects...</MenuItem>
+          <Divider />
           <MenuItem onClick={onAuthTest}>Auth Test</MenuItem>
+          <Divider />
           <MenuItem onClick={() => toast.info("fresh toast!")}>Toast Test</MenuItem>
         </MenuList>
       </Paper>
     </Popper>
+    <LinkRulesDialog open={rulesOpen} onClose={() => setRulesOpen(false)} />
   </>;
 };
 
 export default SettingsMenu;
+

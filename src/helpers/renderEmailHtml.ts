@@ -1,8 +1,9 @@
+import { cleanRedirectLink, type LinkRule } from './linkRules';
 import { improveDarkEmailImages } from './darkEmailImages';
 
 // A message can contain broad selectors (for example, `div` or `td`). Keep
 // those rules inside the message instead of letting them restyle the app.
-export function renderEmailHtml(host: HTMLElement, html: string, isDarkMode = false): void {
+export function renderEmailHtml(host: HTMLElement, html: string, isDarkMode = false, linkRules: LinkRule[] = []): void {
   const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
   const style = document.createElement('style');
   style.textContent = `
@@ -21,6 +22,10 @@ export function renderEmailHtml(host: HTMLElement, html: string, isDarkMode = fa
   `;
   const content = document.createElement('div');
   content.innerHTML = html;
+  content.querySelectorAll<HTMLAnchorElement>('a[href]').forEach(link => {
+    const href = link.getAttribute('href');
+    if (href) link.setAttribute('href', cleanRedirectLink(href, linkRules));
+  });
   // A percentage max-width can collapse explicitly sized avatars inside
   // auto-sized table cells. Preserve small pixel widths supplied by senders.
   content.querySelectorAll<HTMLImageElement>('img[width]').forEach(image => {
@@ -57,3 +62,4 @@ export function renderEmailHtml(host: HTMLElement, html: string, isDarkMode = fa
   root.replaceChildren(style, content);
   if (isDarkMode) improveDarkEmailImages(root);
 }
+

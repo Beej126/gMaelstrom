@@ -3,15 +3,23 @@
   "default_group": "uncategorized",
   "groups": [],
   "assignments": {
-    "src/helpers/darkemailimages.ts": "uncategorized",
-    "cypress/e2e/email_layout_visual.cy.ts": "uncategorized",
+    "src/services/ctxsettings.tsx": "uncategorized",
+    "src/defaultlinkrules.json": "uncategorized",
+    "src/helpers/linkrules.ts": "uncategorized",
     "src/helpers/renderemailhtml.ts": "uncategorized",
-    "cypress/fixtures/email-layout.html": "uncategorized",
     "src/threaddetail.tsx": "uncategorized",
-    "src/labelssidepanel.tsx": "uncategorized",
-    "src/calendarsidepanel.tsx": "uncategorized",
+    "src/headermenu_settings.tsx": "uncategorized",
+    "tests/linkrules.test.mjs": "uncategorized",
+    "src/linkrulesdialog.tsx": "uncategorized",
+    "cypress/e2e/email_layout_visual.cy.ts": "uncategorized",
     "src/helpers/emailparser.ts": "uncategorized",
-    "src/helpers/darkemailsurfacecolor.ts": "uncategorized"
+    "src/header.tsx": "uncategorized",
+    "package.json": "uncategorized",
+    "pnpm-lock.yaml": "uncategorized",
+    "src/helpers/pdfattachments.ts": "uncategorized",
+    "tests/pdfattachments.test.mjs": "uncategorized",
+    "readme.png": "uncategorized",
+    "readme.md": "uncategorized"
   },
   "auto_sync": true
 }

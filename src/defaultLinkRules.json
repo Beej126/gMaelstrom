@@ -1,0 +1,7 @@
+[
+  {
+    "name": "Reddit email links",
+    "pattern": "^https?://click\\.redditmail\\.com/CL0/(https?(?::|%3A)%2F%2F.*?)(?:%3F|/|$)"
+  }
+]
+

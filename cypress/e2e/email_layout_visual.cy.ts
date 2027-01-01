@@ -2,6 +2,17 @@ import { renderEmailHtml } from '../../src/helpers/renderEmailHtml.ts';
 import { processEmailContentForDarkMode, sanitizeHtmlContent, splitQuotedEmailContent, extractHtmlContent, replaceInlineAttachments } from '../../src/helpers/emailParser';
 
 describe('email layout visual comparison', { baseUrl: null }, () => {
+  it('preserves a padded red button label inside a link in dark mode', () => {
+    cy.visit('cypress/fixtures/email-layout.html');
+    cy.document().then(doc => {
+      const html = `<a href="#" style="color:#fff;text-decoration:none"><span id="red-button" style="background-color:#ff322d;color:#fff;display:inline-block"><span style="display:block;padding:5px 20px"><strong>DONATE NOW</strong></span></span></a>
+        <a href="#"><span id="unreadable" style="background-color:#ff322d;color:#ff302d;display:inline-block;padding:5px">Low contrast</span></a>`;
+      renderEmailHtml(doc.querySelector('#dark'), processEmailContentForDarkMode(html, true), true);
+    });
+    cy.get('#dark').shadow().find('#red-button').should('have.css', 'background-color', 'rgb(255, 50, 45)').and('have.css', 'color', 'rgb(255, 255, 255)');
+    cy.get('#dark').shadow().find('#unreadable').should('have.css', 'background-color', 'rgba(0, 0, 0, 0)');
+  });
+
   it('preserves sender layout without restyling the surrounding app', () => {
     cy.viewport(1600, 700);
     cy.visit('cypress/fixtures/email-layout.html');
